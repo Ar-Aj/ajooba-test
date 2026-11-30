@@ -1,5 +1,25 @@
 import { NextResponse } from 'next/server';
+import { adminEnv } from '@/lib/env';
 import { adminPath } from '@/lib/public-path';
+
+/** Resolve the public origin cleanly even behind a reverse proxy. */
+function resolvePublicOrigin(request: Request): string {
+  const reqUrl = new URL(request.url);
+  const rawHost = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
+  const host = rawHost?.split(',')[0]?.trim();
+  const rawProto = request.headers.get('x-forwarded-proto');
+  const proto = rawProto?.split(',')[0]?.trim() || reqUrl.protocol.replace(/:$/, '') || 'https';
+
+  if (
+    host &&
+    !host.startsWith('0.0.0.0') &&
+    !host.startsWith('127.0.0.1') &&
+    !host.startsWith('[::]')
+  ) {
+    return `${proto}://${host}`;
+  }
+  return adminEnv.NEXT_PUBLIC_SITE_URL;
+}
 
 /**
  * Administrator sign-out.
@@ -15,7 +35,7 @@ import { adminPath } from '@/lib/public-path';
  * session), it changes here and nowhere else.
  */
 export async function POST(request: Request) {
-  const url = new URL(adminPath('/login'), request.url);
+  const url = new URL(adminPath('/login'), resolvePublicOrigin(request));
   const response = NextResponse.redirect(url, { status: 303 });
 
   response.cookies.set('ajooba_admin_token', '', {

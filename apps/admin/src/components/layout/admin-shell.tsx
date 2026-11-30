@@ -393,6 +393,16 @@ export function AdminShell({
           >
             <ExternalLink className="h-5 w-5" strokeWidth={1.75} />
           </a>
+          <form action={adminPath('/api/admin/logout')} method="post">
+            <button
+              type="submit"
+              aria-label="Sign out"
+              title="Sign out"
+              className="btn-press flex h-11 w-11 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white"
+            >
+              <LogOut className="h-5 w-5" strokeWidth={1.75} />
+            </button>
+          </form>
         </div>
 
         {apiReachable ? null : (
