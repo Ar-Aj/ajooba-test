@@ -204,7 +204,7 @@ async function planImport(
   let reject = 0;
 
   for (const [productIndex, product] of products.entries()) {
-    if (!product.code || !/^A\d{2}$/.test(product.code)) {
+    if (!product.code || !/^A\d{2,3}$/.test(product.code)) {
       reject += 1;
       push({
         disposition: 'reject',

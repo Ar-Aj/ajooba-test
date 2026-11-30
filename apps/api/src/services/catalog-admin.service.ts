@@ -861,7 +861,7 @@ export async function createVariant(
    * embedded code disagrees with the parent the record is mis-filed, and
    * accepting it would fork the catalogue under the wrong design.
    */
-  const skuDesign = /^AJ-A(\d{2})-/.exec(input.sku)?.[1];
+  const skuDesign = /^AJ-A(\d{2,3})-/.exec(input.sku)?.[1];
   if (skuDesign && skuDesign !== product.code.replace(/^A/, '')) {
     throw new ValidationError(
       `SKU "${input.sku}" belongs to design A${skuDesign}, not ${product.code}.`,
@@ -1909,7 +1909,7 @@ export async function listImageReviewQueue(query: ImageReviewQuery): Promise<Ima
         continue;
       }
 
-      const resolution = resolveImageColour(image.sourceFile, tokenMap, soldColours);
+      const resolution = resolveImageColour(image.sourceFile, tokenMap, soldColours, product.code);
       const status = decision?.status ?? (image.colour ? 'assigned' : 'pending');
 
       items.push({
@@ -1950,7 +1950,7 @@ export async function listImageReviewQueue(query: ImageReviewQuery): Promise<Ima
       if (byId.has(imageId)) continue;
       if ((product.images ?? []).some((image) => image.sourceFile === sourceFile)) continue;
 
-      const resolution = resolveImageColour(sourceFile, tokenMap, soldColours);
+      const resolution = resolveImageColour(sourceFile, tokenMap, soldColours, product.code);
 
       items.push({
         id: imageId,

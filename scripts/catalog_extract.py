@@ -59,7 +59,7 @@ WORKBOOK = PRODUCTS_DIR / "products data.xlsx"
 # --- SKU & folder parsing -------------------------------------------------
 
 # Permissive on case because the source uses AJ-A33-Tan-06 etc.
-SKU_RE = re.compile(r"^AJ-(A\d{2})-([A-Za-z]{2,5})-(\d{1,2})$")
+SKU_RE = re.compile(r"^AJ-(A\d{2,3})-([A-Za-z]{2,5})-(\d{1,2})$")
 # Strict (used after we uppercase the token).
 FOLDER_RE = re.compile(r"^AJ-A(\d{2,3})$", re.IGNORECASE)
 # Loose: matches `A1`, `A33`, `A48` -- some folders skip the leading zero.
@@ -80,8 +80,12 @@ def folder_to_code(name: str) -> str | None:
 SUBCATEGORY_SLUGS = {
     "Mojri / Jutti": "mojri-jutti",
     "shoe": "shoe",
+    "Shoe": "shoe",
+    "Shoes": "shoe",
     "sandal": "sandal",
+    "Sandal": "sandal",
     "Chappal": "chappal",
+    "Loafers": "loafers",
 }
 
 # Workbook Colour column -> the "clean" form. Beige stays Beige.
@@ -91,12 +95,14 @@ COLOUR_DISPLAY = {
     "Blue": "Blue",
     "Brown": "Brown",
     "Chickoo": "Chickoo",
+    "Chikoo": "Chickoo",
     "Cherry": "Cherry",
     "Golden": "Golden",
     "Grey": "Grey",
     "Ivory": "Ivory",
     "Olive": "Olive",
     "Tan": "Tan",
+    "TAN": "Tan",
     "White": "White",
 }
 
@@ -105,6 +111,7 @@ COLOUR_DISPLAY = {
 TOKEN_TO_COLOUR = {
     "BEG": "Beige",
     "BLK": "Black",
+    "BLU": "Blue",
     "BLUE": "Blue",
     "BRN": "Brown",
     "CHK": "Chickoo",
@@ -304,7 +311,24 @@ def image_token(stem: str) -> str:
 # ---------- image audit ---------------------------------------------------
 
 
-def read_images(design_codes: set[str]) -> tuple[
+VERIFIED_COLOURS_TS = ROOT / "packages" / "contracts" / "src" / "catalog" / "verified-image-colours.ts"
+
+
+def load_verified_image_colours() -> dict[str, dict[str, str]]:
+    if not VERIFIED_COLOURS_TS.exists():
+        return {}
+    raw = VERIFIED_COLOURS_TS.read_text(encoding="utf-8")
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start == -1 or end == -1:
+        return {}
+    return json.loads(raw[start : end + 1])
+
+
+def read_images(
+    design_codes: set[str],
+    colour_to_token_by_code: dict[str, dict[str, str]] | None = None,
+) -> tuple[
     dict[str, dict[str, list[dict[str, Any]]]],  # code -> token -> [image]
     list[dict[str, Any]],                         # conflicts
     list[dict[str, Any]],                         # unmatched
@@ -317,6 +341,7 @@ def read_images(design_codes: set[str]) -> tuple[
       * `unmatched`                      images that could not be attributed
                                           to a design/colour at all
     """
+    verified_colours = load_verified_image_colours()
     attributed: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(
         lambda: defaultdict(list)
     )
@@ -336,6 +361,8 @@ def read_images(design_codes: set[str]) -> tuple[
         folder = PRODUCTS_DIR / folder_name
         # bucket images by token, plus "untokened"
         bucketed: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        code_verified = verified_colours.get(code, {})
+        code_col_tok = (colour_to_token_by_code or {}).get(code, {})
         for image_path in sorted(folder.iterdir()):
             if not image_path.is_file():
                 continue
@@ -343,6 +370,11 @@ def read_images(design_codes: set[str]) -> tuple[
                 continue
             stem = image_path.stem
             token = image_token(stem)
+            if image_path.name in code_verified:
+                v_colour = code_verified[image_path.name]
+                mapped_token = code_col_tok.get(v_colour, "")
+                if mapped_token:
+                    token = mapped_token
             bucketed[token].append(
                 {
                     "url": f"/products/{folder_name}/{image_path.name}",
@@ -562,9 +594,13 @@ def build() -> dict[str, Any]:
         selling_price = as_int(row.get("Your Selling Price")) or 0
         if size is None:
             size = sku_size
-        # Token is authoritative for the colour name; the workbook colour
-        # column is recorded separately for cross-checking.
-        token_colour = TOKEN_TO_COLOUR.get(token, "")
+        # Token is authoritative for legacy A01..A57 designs (whose workbook Colour
+        # had conflicts against templates). For A58+, workbook Colour is authoritative
+        # (e.g. AJ-A92-TAN -> Black, AJ-A106-BLK -> Brown).
+        if int(code[1:]) >= 58 and colour:
+            token_colour = COLOUR_DISPLAY.get(colour, colour)
+        else:
+            token_colour = TOKEN_TO_COLOUR.get(token, "")
 
         bucket = raw_by_design.setdefault(
             code,
@@ -598,7 +634,13 @@ def build() -> dict[str, Any]:
 
     # ---- second pass: detect design-level image/colour conflicts --------
     design_codes = set(raw_by_design)
-    attributed, image_conflicts, unmatched = read_images(design_codes)
+    colour_to_token_by_code = {
+        c: {r["tokenColour"]: r["token"] for r in b["rows"] if r.get("tokenColour")}
+        for c, b in raw_by_design.items()
+    }
+    attributed, image_conflicts, unmatched = read_images(
+        design_codes, colour_to_token_by_code
+    )
 
     # ---- third pass: assemble the v2 product record ---------------------
     products: list[dict[str, Any]] = []

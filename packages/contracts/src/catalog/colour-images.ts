@@ -41,6 +41,7 @@
  */
 
 import type { ColourToken } from './types.js';
+import { VERIFIED_IMAGE_COLOURS } from './verified-image-colours.js';
 
 /** The outcome of inspecting one image. */
 export type ImageColourResolution =
@@ -71,7 +72,7 @@ export type ImageColourResolution =
  * docs/CATALOG_CONFLICTS.md §5. Casing is deliberately case-insensitive
  * because the source mixes `Tan` and `TAN`.
  */
-const TOKENISED_FILENAME = /^A\d{1,2}[-_ ]([A-Za-z]{2,4})[-_ ]\d+\.[A-Za-z0-9]+$/;
+const TOKENISED_FILENAME = /^A\d{1,3}[-_ ]([A-Za-z]{2,4})[-_ ]\d+\.[A-Za-z0-9]+$/;
 
 /**
  * Extract the raw colour token from a source filename, upper-cased.
@@ -119,6 +120,7 @@ export function resolveImageColour(
   sourceFile: string,
   tokenMap: ReadonlyMap<string, string>,
   soldColours: readonly string[],
+  designCode?: string,
 ): ImageColourResolution {
   const token = extractColourToken(sourceFile);
 
@@ -132,6 +134,16 @@ export function resolveImageColour(
       return { kind: 'assigned', colour: tokenMap.get(token)!, token: token as ColourToken };
     }
     return { kind: 'assigned', colour: soldColours[0]!, token: null };
+  }
+
+  const verified = designCode ? VERIFIED_IMAGE_COLOURS[designCode]?.[sourceFile] : undefined;
+  if (verified && soldColours.includes(verified)) {
+    const matchedEntry = [...tokenMap.entries()].find(([, col]) => col === verified);
+    return {
+      kind: 'assigned',
+      colour: verified,
+      token: (matchedEntry?.[0] as ColourToken | undefined) ?? null,
+    };
   }
 
   if (!token) {

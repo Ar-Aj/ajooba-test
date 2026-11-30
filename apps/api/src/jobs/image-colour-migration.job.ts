@@ -70,7 +70,7 @@ function readCodeArg(args: readonly string[]): string[] | null {
 
   // A code is `A` + digits. Anything else means the list was malformed, and
   // failing loudly is far safer than quietly matching zero designs.
-  const bad = codes.filter((code) => !/^A\d{1,2}$/.test(code));
+  const bad = codes.filter((code) => !/^A\d{1,3}$/.test(code));
   if (bad.length > 0) {
     console.error(`Invalid design code(s) in --codes: ${bad.join(', ')}`);
     console.error('Expected A<NN>, e.g. --codes A46,A14,A30');
@@ -191,7 +191,7 @@ async function main(): Promise<void> {
     const quarantined: DesignReport['quarantined'] = [];
 
     for (const image of product.images) {
-      const resolution = resolveImageColour(image.sourceFile, tokenMap, soldColours);
+      const resolution = resolveImageColour(image.sourceFile, tokenMap, soldColours, product.code);
       if (resolution.kind === 'assigned') {
         assigned[resolution.colour]?.push(image.url);
       } else {
@@ -234,7 +234,12 @@ async function main(): Promise<void> {
        * `slug` included, are never rewritten.
        */
       const bulk = product.images.map((image) => {
-        const resolution = resolveImageColour(image.sourceFile, tokenMap, soldColours);
+        const resolution = resolveImageColour(
+          image.sourceFile,
+          tokenMap,
+          soldColours,
+          product.code,
+        );
         const setFields: Record<string, string> =
           resolution.kind === 'assigned'
             ? {

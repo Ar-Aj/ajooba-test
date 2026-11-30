@@ -53,7 +53,7 @@ export const slug = z
 export const sellerSkuId = z
   .string()
   .trim()
-  .regex(/^AJ-A\d{2}-[A-Z]{2,5}-\d{1,2}$/, 'Must match AJ-A<NN>-<COLOUR_TOKEN>-<SIZE>');
+  .regex(/^AJ-A\d{2,3}-[A-Za-z]{2,5}-\d{1,2}$/, 'Must match AJ-A<NN>-<COLOUR_TOKEN>-<SIZE>');
 
 /** Pagination query schema shared by list endpoints. */
 export const paginationQuerySchema = z.object({

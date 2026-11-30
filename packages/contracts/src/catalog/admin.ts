@@ -35,7 +35,7 @@ export const createProductRequestSchema = z.object({
   code: z
     .string()
     .trim()
-    .regex(/^A\d{2}$/, 'Design code must look like A01'),
+    .regex(/^A\d{2,3}$/, 'Design code must look like A01 or A101'),
   title: z.string().trim().min(3).max(200),
   description: z.string().trim().min(1).max(5000),
   /** Workbook `Sub-category` value, verbatim. */
@@ -123,7 +123,7 @@ export const createVariantRequestSchema = z.object({
     .trim()
     .min(3)
     .max(80)
-    .regex(/^AJ-A\d{2}-[A-Za-z]{2,5}-\d{1,2}$/, 'Must be a Seller SKU Id, e.g. AJ-A01-OW-06'),
+    .regex(/^AJ-A\d{2,3}-[A-Za-z]{2,5}-\d{1,2}$/, 'Must be a Seller SKU Id, e.g. AJ-A01-OW-06'),
   articleNumber: z.string().trim().min(1).max(40),
   mrp: z.coerce.number().int().nonnegative(),
   sellingPrice: z.coerce.number().int().nonnegative(),
@@ -271,7 +271,7 @@ export const imageIdSchema = z
   .trim()
   .min(3)
   .max(300)
-  .regex(/^A\d{2}:[^:]+$/, 'Image id must be <designCode>:<sourceFile>');
+  .regex(/^A\d{2,3}:[^:]+$/, 'Image id must be <designCode>:<sourceFile>');
 
 export type ImageId = z.infer<typeof imageIdSchema>;
 
@@ -309,7 +309,7 @@ export const imageReviewQuerySchema = z.object({
   code: z
     .string()
     .trim()
-    .regex(/^A\d{2}$/)
+    .regex(/^A\d{2,3}$/)
     .optional(),
   status: z.enum(IMAGE_REVIEW_STATUSES).optional(),
   /** Only images with no verified photo for the colour they were proposed for. */

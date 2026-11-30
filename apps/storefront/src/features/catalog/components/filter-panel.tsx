@@ -16,7 +16,8 @@ import { trackTap } from '@/lib/track';
 
 const FALLBACK_CATEGORIES = [
   { slug: 'mojri-jutti', displayName: 'Mojri / Jutti', productCount: undefined },
-  { slug: 'shoe', displayName: 'Shoes & Loafers', productCount: undefined },
+  { slug: 'shoe', displayName: 'Formal Shoes', productCount: undefined },
+  { slug: 'loafers', displayName: 'Loafers', productCount: undefined },
   { slug: 'sandal', displayName: 'Sandals', productCount: undefined },
   { slug: 'chappal', displayName: 'Chappals', productCount: undefined },
 ] as const;

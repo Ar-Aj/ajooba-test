@@ -13,9 +13,9 @@
  */
 
 export interface FeaturedSubcategory {
-  slug: 'mojri-jutti' | 'shoe' | 'sandal' | 'chappal';
+  slug: 'mojri-jutti' | 'shoe' | 'loafers' | 'sandal' | 'chappal';
   /** Verbatim workbook `Sub-category` value. */
-  raw: 'Mojri / Jutti' | 'shoe' | 'sandal' | 'Chappal';
+  raw: 'Mojri / Jutti' | 'shoe' | 'Loafers' | 'sandal' | 'Chappal';
   /** Customer-facing label. */
   label: string;
   /** A short tagline for the home cards. */
@@ -34,6 +34,12 @@ export const FEATURED_SUBCATEGORIES: readonly FeaturedSubcategory[] = [
     raw: 'shoe',
     label: 'Formal Shoes',
     blurb: 'Smart styles for work and special occasions.',
+  },
+  {
+    slug: 'loafers',
+    raw: 'Loafers',
+    label: 'Loafers',
+    blurb: 'Slip-on suede, textured and leather loafers crafted for daily elegance.',
   },
   {
     slug: 'sandal',

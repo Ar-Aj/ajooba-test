@@ -27,7 +27,7 @@ function readDesignCode(value: string | string[] | undefined): string | undefine
   const raw = Array.isArray(value) ? value[0] : value;
   if (!raw) return undefined;
   const trimmed = raw.trim().toUpperCase();
-  return /^A\d{2}$/.test(trimmed) ? trimmed : undefined;
+  return /^A\d{2,3}$/.test(trimmed) ? trimmed : undefined;
 }
 
 export default async function ContactPage({

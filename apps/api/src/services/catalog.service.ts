@@ -156,7 +156,7 @@ function mapProduct(doc: ProductDoc, variants: ProductVariant[]): Product {
     if (img.colour) {
       return img;
     }
-    const resolution = resolveImageColour(img.sourceFile, tokenMap, soldColours);
+    const resolution = resolveImageColour(img.sourceFile, tokenMap, soldColours, doc.code);
     if (resolution.kind === 'assigned') {
       return {
         ...img,

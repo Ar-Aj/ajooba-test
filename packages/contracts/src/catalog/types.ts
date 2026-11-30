@@ -32,7 +32,16 @@ import type { CategoryView } from './admin.js';
  * rather than silently normalised. A normalisation map is applied at import
  * time and recorded in the audit trail.
  */
-export const SUBCATEGORY_RAW_VALUES = ['Mojri / Jutti', 'shoe', 'sandal', 'Chappal'] as const;
+export const SUBCATEGORY_RAW_VALUES = [
+  'Mojri / Jutti',
+  'shoe',
+  'Shoe',
+  'Shoes',
+  'sandal',
+  'Sandal',
+  'Chappal',
+  'Loafers',
+] as const;
 export type SubcategoryRaw = (typeof SUBCATEGORY_RAW_VALUES)[number];
 
 /**
@@ -51,7 +60,7 @@ export type SubcategoryRaw = (typeof SUBCATEGORY_RAW_VALUES)[number];
  * silently dropped the filter. That is the exact defect the comment exists to
  * prevent from coming back.
  */
-export const SUBCATEGORY_SLUGS = ['mojri-jutti', 'shoe', 'sandal', 'chappal'] as const;
+export const SUBCATEGORY_SLUGS = ['mojri-jutti', 'shoe', 'sandal', 'chappal', 'loafers'] as const;
 /** A slug drawn from the workbook's known set. Never use as a validator. */
 export type SubcategorySlug = (typeof SUBCATEGORY_SLUGS)[number];
 
@@ -106,6 +115,7 @@ export type ColourRaw = (typeof COLOUR_RAW_VALUES)[number];
 export const COLOUR_TOKENS = [
   'BEG',
   'BLK',
+  'BLU',
   'BLUE',
   'BRN',
   'CHK',

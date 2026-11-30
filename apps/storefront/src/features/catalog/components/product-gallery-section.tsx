@@ -40,7 +40,7 @@ export function ProductGallerySection({ product }: { product: Product }) {
 
     const resolvedImages: ProductImage[] = product.images.map((img) => {
       if (img.colour) return img;
-      const res = resolveImageColour(img.sourceFile, tokenMap, soldColours);
+      const res = resolveImageColour(img.sourceFile, tokenMap, soldColours, product.code);
       if (res.kind === 'assigned') {
         return {
           ...img,

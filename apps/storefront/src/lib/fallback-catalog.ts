@@ -66,7 +66,7 @@ function normalizeProducts(): Product[] {
     const assignedColours = new Set<string>();
 
     const images: ProductImage[] = (raw.images ?? []).map((img) => {
-      const resolution = resolveImageColour(img.sourceFile, tokenMap, soldColours);
+      const resolution = resolveImageColour(img.sourceFile, tokenMap, soldColours, raw.code);
       if (resolution.kind === 'assigned') {
         assignedColours.add(resolution.colour);
         return {
@@ -218,9 +218,15 @@ export function getFallbackCategories(): readonly CategoryView[] {
     },
     {
       slug: 'shoe',
-      displayName: 'Shoes & Loafers',
+      displayName: 'Formal Shoes',
       description: 'Casual slip-ons, formal loafers and comfortable everyday shoes.',
       sourceSubcategory: 'shoe',
+    },
+    {
+      slug: 'loafers',
+      displayName: 'Loafers',
+      description: 'Slip-on suede, textured and leather loafers crafted for daily elegance.',
+      sourceSubcategory: 'Loafers',
     },
     {
       slug: 'sandal',

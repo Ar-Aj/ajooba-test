@@ -349,10 +349,10 @@ function CreateDesignForm({
             value={code}
             onChange={(event) => setCode(event.target.value.toUpperCase())}
             required
-            maxLength={3}
+            maxLength={4}
             placeholder="A61"
-            pattern="^A\d{2}$"
-            title="Two letters-and-digits form, e.g. A61"
+            pattern="^A\d{2,3}$"
+            title="Design code, e.g. A61 or A101"
             className="w-full rounded border border-neutral-300 px-2 py-1.5 font-mono text-sm"
           />
         </Field>

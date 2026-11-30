@@ -66,13 +66,17 @@ const CURATED: Readonly<Record<string, { displayName: string; description: strin
     displayName: 'Chappal',
     description: 'Classic everyday Indian chappals in leather and suede.',
   },
+  loafers: {
+    displayName: 'Loafers',
+    description: 'Slip-on suede, textured and leather loafers crafted for daily elegance.',
+  },
 };
 
 /**
  * Order the curated categories the way a shopper thinks about the shop,
  * not the way the workbook happened to list them.
  */
-const CURATED_ORDER: readonly string[] = ['mojri-jutti', 'shoe', 'sandal', 'chappal'];
+const CURATED_ORDER: readonly string[] = ['mojri-jutti', 'shoe', 'loafers', 'sandal', 'chappal'];
 
 /** `mojri-jutti` -> `Mojri Jutti`. Only used for slugs with no curated entry. */
 function titleCase(slug: string): string {

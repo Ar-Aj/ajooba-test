@@ -85,7 +85,7 @@ export const skuParamSchema = z.object({
   sku: z
     .string()
     .trim()
-    .regex(/^AJ-A\d{2}-[A-Z]{2,5}-\d{1,2}$/),
+    .regex(/^AJ-A\d{2,3}-[A-Za-z]{2,5}-\d{1,2}$/),
 });
 
 /**
@@ -103,7 +103,7 @@ export const skuParamSchema = z.object({
 export const sellerSkuIdSchema = z
   .string()
   .trim()
-  .regex(/^AJ-A\d{2}-[A-Za-z]{2,5}-\d{1,2}$/, 'Must be a Seller SKU Id, e.g. AJ-A01-OW-06');
+  .regex(/^AJ-A\d{2,3}-[A-Za-z]{2,5}-\d{1,2}$/, 'Must be a Seller SKU Id, e.g. AJ-A01-OW-06');
 
 /**
  * The `A<NN>` design code parsed out of a Seller SKU Id.
@@ -118,7 +118,7 @@ export const sellerSkuIdSchema = z
 export const designCodeSchema = z
   .string()
   .trim()
-  .regex(/^A\d{2}$/);
+  .regex(/^A\d{2,3}$/);
 
 export const mediaStorageSchema = z.enum(MEDIA_STORAGES);
 
