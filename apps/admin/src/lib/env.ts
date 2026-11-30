@@ -18,9 +18,13 @@ function readServerEnv(): Record<string, string | undefined> {
   return {
     NODE_ENV: process.env.NODE_ENV,
     API_INTERNAL_URL:
-      process.env.API_SERVICE_URL ?? process.env.API_INTERNAL_URL ?? explicitPublicOrigin,
+      process.env.API_SERVICE_URL ??
+      process.env.API_INTERNAL_URL ??
+      explicitPublicOrigin ??
+      (isProd ? 'https://api.ajoobafootwear.in' : undefined),
     NEXT_PUBLIC_API_URL:
-      process.env.NEXT_PUBLIC_API_URL ?? (process.env.VERCEL || isProd ? '/api' : undefined),
+      process.env.NEXT_PUBLIC_API_URL ??
+      (process.env.VERCEL ? '/api' : isProd ? 'https://api.ajoobafootwear.in' : undefined),
     NEXT_PUBLIC_SITE_URL:
       process.env.NEXT_PUBLIC_SITE_URL ??
       (process.env.VERCEL_URL
@@ -28,7 +32,8 @@ function readServerEnv(): Record<string, string | undefined> {
         : isProd
           ? 'https://admin.ajoobafootwear.in'
           : undefined),
-    NEXT_PUBLIC_MEDIA_BASE_URL: process.env.NEXT_PUBLIC_MEDIA_BASE_URL,
+    NEXT_PUBLIC_MEDIA_BASE_URL:
+      process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? (isProd ? 'https://ajoobafootwear.in' : undefined),
   };
 }
 
@@ -62,7 +67,14 @@ export function apiUrl(path: string): string {
 
 /** Build an absolute URL to a public asset served from `public/`. */
 export function mediaUrl(path: string): string {
-  const base = adminEnv.NEXT_PUBLIC_MEDIA_BASE_URL.replace(/\/$/, '');
+  if (!path) return '/';
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  const rawBase = adminEnv.NEXT_PUBLIC_MEDIA_BASE_URL.replace(/\/$/, '');
+  const base =
+    process.env.NODE_ENV === 'production' &&
+    (rawBase === '' || rawBase === '/' || rawBase.includes('localhost'))
+      ? 'https://ajoobafootwear.in'
+      : rawBase;
   const suffix = path.startsWith('/') ? path : `/${path}`;
   return `${base}${suffix}`;
 }

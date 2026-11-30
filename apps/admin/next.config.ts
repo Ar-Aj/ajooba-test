@@ -35,6 +35,7 @@ function resolveDistDir(): string {
 }
 
 const nextConfig: NextConfig = {
+  output: 'standalone',
   basePath: adminBasePath,
   env: {
     NEXT_PUBLIC_ADMIN_BASE_PATH: adminBasePath,
