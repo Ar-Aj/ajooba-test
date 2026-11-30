@@ -44,8 +44,8 @@ export const TRANSITION_COPY: Readonly<
     destructive: false,
   },
   processing: {
-    label: 'Start processing',
-    intent: 'Mark this order as being packed. The customer is told it is being prepared.',
+    label: 'Confirm order',
+    intent: 'Accept this order and make it available for packing and shipment booking.',
     destructive: false,
   },
   shipped: {

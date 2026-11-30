@@ -196,9 +196,11 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 export function renderOrderConfirmation(order: Order, orderUrl: string): RenderedEmail {
   const heading = `Thank you, ${order.customerName}`;
   const address = formatAddress(order.shippingAddress);
+  const paymentText =
+    order.paymentMethod === 'cod' ? 'Payment due on delivery' : 'Payment confirmed';
 
   const bodyHtml = `
-    <p style="margin:0 0 16px 0;">We have received your order <strong>${escapeHtml(order.orderNumber)}</strong> and your payment of <strong>${escapeHtml(formatRupees(order.totalAmount))}</strong> has been confirmed.</p>
+    <p style="margin:0 0 16px 0;">We have received your order <strong>${escapeHtml(order.orderNumber)}</strong> . ${paymentText}: <strong>${escapeHtml(formatRupees(order.totalAmount))}</strong>.</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${order.items.map(itemRow).join('')}</table>
     ${totalsTable(order)}
     <p style="margin:24px 0 6px 0;font-weight:600;color:#1c1c1a;">Shipping to</p>
@@ -211,7 +213,7 @@ export function renderOrderConfirmation(order: Order, orderUrl: string): Rendere
     `Thank you, ${order.customerName}.`,
     '',
     `We have received your order ${order.orderNumber}.`,
-    `Payment confirmed: ${formatRupees(order.totalAmount)}`,
+    `${paymentText}: ${formatRupees(order.totalAmount)}`,
     '',
     ...order.items.map(
       (item) =>
@@ -231,7 +233,7 @@ export function renderOrderConfirmation(order: Order, orderUrl: string): Rendere
   ].join('\n');
 
   return {
-    subject: `Order ${order.orderNumber} confirmed`,
+    subject: `Order ${order.orderNumber} received`,
     html: layout({
       heading,
       bodyHtml,

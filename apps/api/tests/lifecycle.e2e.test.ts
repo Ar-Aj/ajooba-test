@@ -206,6 +206,8 @@ function stubProviders(): void {
       };
     } else if (url.includes('/v1/external/courier/generate/pickup')) {
       response = { success: true, data: { pickup_scheduled_date: '2026-10-28' } };
+    } else if (url.includes('/v1/external/manifests/generate')) {
+      response = { status: 1, manifest_url: 'https://labels.example.test/manifest.pdf' };
     } else if (url.includes('/v1/external/courier/track/awb/')) {
       response = {
         success: true,
@@ -428,6 +430,12 @@ describe('end-to-end order lifecycle', () => {
     /* 5. Dispatch: shipment, AWB, label, pickup                        */
     /* ---------------------------------------------------------------- */
 
+    const confirmed = await api()
+      .patch('/v1/admin/orders/' + order.id + '/status')
+      .set(bearer(adminJwt))
+      .send({ status: 'processing' });
+    expect(confirmed.status).toBe(200);
+
     const shipmentResponse = await api()
       .post(`/v1/admin/shipments/orders/${order.id}`)
       .set(bearer(adminJwt))
@@ -451,12 +459,20 @@ describe('end-to-end order lifecycle', () => {
       .set(bearer(adminJwt))
       .send({});
     expect(pickupResponse.status).toBe(200);
+    const manifest = await api()
+      .post('/v1/admin/shipments/' + shipment.id + '/manifest')
+      .set(bearer(adminJwt))
+      .send({});
+    expect(manifest.status).toBe(200);
+    expect(success<{ manifestUrl: string }>(manifest.body).manifestUrl).toBe(
+      'https://labels.example.test/manifest.pdf',
+    );
 
     /*
      * A label is not a dispatch. The order must still not be `shipped`.
      */
     const beforeScan = await OrderModel.findById(order.id).lean<{ status: string }>();
-    expect(beforeScan?.status).toBe('placed');
+    expect(beforeScan?.status).toBe('processing');
 
     /* ---------------------------------------------------------------- */
     /* 6. The carrier actually moves the parcel                          */
@@ -511,6 +527,9 @@ describe('end-to-end order lifecycle', () => {
     }>();
     expect(deliveredOrder?.status).toBe('completed');
     expect(deliveredOrder?.deliveredAt).not.toBeNull();
+    expect(
+      await EmailLogModel.countDocuments({ orderId: order.id, template: 'order-delivered' }),
+    ).toBe(1);
 
     /* ---------------------------------------------------------------- */
     /* 8. The customer raises a return                                   */

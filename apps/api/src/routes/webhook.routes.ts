@@ -742,6 +742,7 @@ async function handlePaymentEvent(
  * nobody and Shiprocket will keep delivering it.
  */
 const trackingEventSchema = z.object({
+  track_url: z.string().max(500).optional(),
   awb: z.string().min(1).optional(),
   order_id: z.string().optional(),
   sr_order_id: z.union([z.string(), z.number()]).optional(),
@@ -836,7 +837,9 @@ async function handleShiprocketTracking(req: Request, res: Response): Promise<vo
   try {
     const result = await applyTrackingUpdate({
       awbCode: event.awb ?? null,
-      providerOrderId: event.order_id ?? null,
+      providerOrderId:
+        event.sr_order_id === undefined ? (event.order_id ?? null) : String(event.sr_order_id),
+      trackingUrl: event.track_url ?? null,
       providerStatus: event.current_status ?? event.shipment_status ?? null,
       providerStatusId: event.current_status_id ?? event.shipment_status_id ?? null,
       estimatedDelivery: event.etd ?? null,

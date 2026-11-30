@@ -68,6 +68,7 @@ export const checkoutRequestSchema = z
     billingAddress: addressInputSchema.optional(),
     couponCode: z.string().trim().min(1).max(40).optional(),
     paymentMethod: z.enum(['razorpay', 'cod']),
+    expectedTotal: z.number().nonnegative().finite().optional(),
     /**
      * A client-generated key, echoed for convenience.
      *
@@ -168,7 +169,29 @@ export type InitiateRefundRequest = z.infer<typeof initiateRefundRequestSchema>;
  * A courier id may be pinned, otherwise the account's configured courier is
  * used (or Shiprocket chooses from the serviceable list).
  */
+export const deliveryOptionsQuerySchema = z.object({
+  postalCode: z.string().regex(/^[1-9]\d{5}$/, 'Enter a valid 6-digit PIN code.'),
+});
+
 export const createShipmentRequestSchema = z.object({
+  parcel: z
+    .object({
+      weight: z.number().positive().max(100),
+      length: z.number().gt(0.5).max(200),
+      breadth: z.number().gt(0.5).max(200),
+      height: z.number().gt(0.5).max(200),
+    })
+    .optional(),
+  manual: z
+    .object({
+      courierName: z.string().trim().min(1).max(100),
+      awbCode: z.string().trim().min(1).max(100),
+      trackingUrl: z
+        .url({ protocol: /^https$/ })
+        .max(500)
+        .optional(),
+    })
+    .optional(),
   /** Optional courier id override. Defaults to the account's configured courier. */
   courierId: z.coerce.number().int().positive().optional(),
   note: z.string().trim().max(500).optional(),

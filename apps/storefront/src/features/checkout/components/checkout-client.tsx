@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type {
   Cart as ApiCart,
+  DeliveryOptions,
   Order,
   PaymentConfiguration,
   PaymentIntent,
@@ -154,6 +155,47 @@ export function CheckoutClient() {
   );
   const [addressTouched, setAddressTouched] = useState<Record<string, boolean>>({});
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [deliveryResult, setDeliveryResult] = useState<{
+    key: string;
+    options?: DeliveryOptions;
+    error?: string;
+  }>();
+  const [deliveryRetry, setDeliveryRetry] = useState(0);
+  const postalCode = draft.postalCode.trim();
+  const deliveryKey = [
+    postalCode,
+    serverCart?.updatedAt,
+    serverCart?.totalAmount,
+    deliveryRetry,
+  ].join('/');
+  const canCheckDelivery =
+    (step === 'delivery' || step === 'payment') &&
+    Boolean(serverCart?.items.length) &&
+    !pendingOrder &&
+    !placedOrder;
+  const currentDelivery = deliveryResult?.key === deliveryKey ? deliveryResult : undefined;
+  const delivery = currentDelivery?.options;
+
+  useEffect(() => {
+    if (!canCheckDelivery) return;
+    let stale = false;
+    void customerApiRequest<DeliveryOptions>(
+      '/v1/checkout/delivery-options?postalCode=' + encodeURIComponent(postalCode),
+    )
+      .then((options) => {
+        if (!stale) setDeliveryResult({ key: deliveryKey, options });
+      })
+      .catch((error: unknown) => {
+        if (!stale)
+          setDeliveryResult({
+            key: deliveryKey,
+            error: error instanceof Error ? error.message : 'Delivery could not be checked.',
+          });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [canCheckDelivery, deliveryKey, postalCode]);
 
   const checkoutLines = useMemo(
     () => (serverCart ? mapApiCart(serverCart, localCart) : localCart),
@@ -171,6 +213,12 @@ export function CheckoutClient() {
     : null;
 
   const codDisabledByCeiling = Boolean(liveTotals && liveTotals.total > COD_MAX_AMOUNT);
+  const onlineAvailable = Boolean(
+    paymentConfiguration?.configured && (!delivery || delivery.prepaid),
+  );
+  const codAvailable = Boolean(
+    storeSettings?.isCodEnabled && !codDisabledByCeiling && (!delivery || delivery.cod),
+  );
 
   useEffect(() => {
     const current = customerSession.read();
@@ -574,6 +622,7 @@ export function CheckoutClient() {
         headers: { 'Idempotency-Key': idempotencyKey.current.value },
         body: JSON.stringify({
           paymentMethod,
+          expectedTotal: serverCart.totalAmount,
           ...(shippingAddressId
             ? { shippingAddressId }
             : {
@@ -678,7 +727,7 @@ export function CheckoutClient() {
             checked={hasWhatsapp}
             onChange={(event) => setHasWhatsapp(event.target.checked)}
             label="This number is on WhatsApp"
-            description="Send order confirmation, dispatch and delivery updates on WhatsApp"
+            description="Let the shop know it can reach this number on WhatsApp for delivery coordination."
           />
 
           <div className="flex justify-end">
@@ -812,15 +861,55 @@ export function CheckoutClient() {
     },
     {
       id: 'delivery',
-      title: 'Shipping',
-      summary: done.includes('delivery') ? 'Calculated from live store settings' : undefined,
+      title: 'Delivery',
+      summary:
+        done.includes('delivery') && delivery
+          ? 'Standard delivery · ' + (delivery.shippingFee ? rupees(delivery.shippingFee) : 'Free')
+          : undefined,
       content: (
         <div className="space-y-4">
-          <p className="step-sm max-w-prose leading-relaxed text-ink-600">
-            Shipping and any applicable tax are calculated from the shop’s current settings. The
-            order summary shows the live amount, and stock is checked again before the order is
-            created.
-          </p>
+          {!currentDelivery && (
+            <p role="status" className="step-sm">
+              Checking delivery for {postalCode}…
+            </p>
+          )}
+          {currentDelivery?.error && (
+            <div className="space-y-2">
+              <p role="alert" className="step-sm text-claret-700">
+                {currentDelivery.error}
+              </p>
+              <Button
+                type="button"
+                intent="ghost"
+                onClick={() => setDeliveryRetry((value) => value + 1)}
+              >
+                Retry delivery check
+              </Button>
+            </div>
+          )}
+          {delivery && (delivery.prepaid || delivery.cod) && (
+            <div className="rounded-xl border border-ink-200 bg-white p-4">
+              <div className="flex justify-between gap-3">
+                <strong>Standard delivery</strong>
+                <span>{delivery.shippingFee ? rupees(delivery.shippingFee) : 'Free'}</span>
+              </div>
+              {delivery.estimatedDays && (
+                <p className="step-sm mt-1 text-ink-600">
+                  Estimated transit up to {delivery.estimatedDays} days after dispatch.
+                </p>
+              )}
+              {delivery.checked && !delivery.cod && (
+                <p className="step-sm mt-1 text-ink-600">
+                  Online payment required for this PIN code.
+                </p>
+              )}
+            </div>
+          )}
+          {delivery && !delivery.prepaid && !delivery.cod && (
+            <p role="alert" className="step-sm text-claret-700">
+              Delivery is unavailable for this PIN code. Try another address.
+            </p>
+          )}
           <div className="flex flex-wrap justify-between gap-3">
             <Button intent="ghost" type="button" onClick={() => setStep('address')}>
               Back
@@ -830,9 +919,10 @@ export function CheckoutClient() {
               type="button"
               onClick={() => {
                 markDone('delivery');
+                setPaymentMethod(onlineAvailable ? 'razorpay' : 'cod');
                 setStep('payment');
               }}
-              disabled={!serverCart || serverCart.items.some((item) => !item.isAvailable)}
+              disabled={!delivery || (!onlineAvailable && !codAvailable)}
             >
               Continue to payment
             </Button>
@@ -845,7 +935,7 @@ export function CheckoutClient() {
       title: 'Payment',
       content: (
         <div className="space-y-5">
-          {paymentConfiguration?.configured ? (
+          {onlineAvailable || pendingOrder ? (
             <Radio
               name="payment-method"
               value="razorpay"
@@ -862,12 +952,14 @@ export function CheckoutClient() {
               value="cod"
               checked={paymentMethod === 'cod'}
               onChange={() => setPaymentMethod('cod')}
-              disabled={Boolean(pendingOrder) || codDisabledByCeiling}
+              disabled={Boolean(pendingOrder) || !codAvailable}
               label="Cash on delivery"
               description={
                 codDisabledByCeiling
                   ? 'Unavailable above ₹10,000. Pay online instead.'
-                  : 'Pay the courier when your order arrives · available up to ₹10,000'
+                  : !codAvailable
+                    ? 'Unavailable for this delivery address.'
+                    : 'Pay the courier when your order arrives · available up to ₹10,000'
               }
             />
           ) : null}
@@ -891,9 +983,26 @@ export function CheckoutClient() {
             </p>
           ) : null}
           {paymentError ? (
-            <p className="step-sm text-claret-700" role="alert">
-              {paymentError}
-            </p>
+            <div className="space-y-2">
+              <p className="step-sm text-claret-700" role="alert">
+                {paymentError}
+              </p>
+              {!pendingOrder && (
+                <Button
+                  intent="ghost"
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    syncedCartKey.current = null;
+                    setRetryCartSync((value) => value + 1);
+                    setPaymentError(undefined);
+                    setStep('delivery');
+                  }}
+                >
+                  Review delivery and totals
+                </Button>
+              )}
+            </div>
           ) : null}
 
           <div className="flex flex-wrap justify-between gap-3">
@@ -912,10 +1021,8 @@ export function CheckoutClient() {
                 pending ||
                 !serverCart ||
                 serverCart.items.some((item) => !item.isAvailable) ||
-                (paymentMethod === 'cod' &&
-                  (codDisabledByCeiling || !storeSettings?.isCodEnabled)) ||
-                (paymentMethod === 'razorpay' && !paymentConfiguration?.configured) ||
-                (!paymentConfiguration?.configured && !storeSettings?.isCodEnabled)
+                (!pendingOrder &&
+                  (!delivery || (paymentMethod === 'cod' ? !codAvailable : !onlineAvailable)))
               }
               onClick={pendingOrder ? retryPayment : placeOrder}
             >

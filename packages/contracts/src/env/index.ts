@@ -124,6 +124,12 @@ export const apiEnvSchema = z
     /**
      * Resend API key — server only. Blank means email is not configured.
      */
+    EMAILJS_SERVICE_ID: blankToUndefined(z.string().min(1)),
+    EMAILJS_TEMPLATE_ID: blankToUndefined(z.string().min(1)),
+    EMAILJS_PUBLIC_KEY: blankToUndefined(z.string().min(1)),
+    EMAILJS_PRIVATE_KEY: blankToUndefined(z.string().min(1)),
+    ORDER_OPERATIONS_EMAIL: blankToUndefined(z.string().email()),
+
     RESEND_API_KEY: blankToUndefined(z.string().min(1)),
 
     /**
@@ -171,6 +177,7 @@ export const apiEnvSchema = z
      * already exist there; Shiprocket rejects an unknown location.
      */
     SHIPROCKET_PICKUP_LOCATION: blankToUndefined(z.string().min(1)),
+    SHIPROCKET_PICKUP_PIN: blankToUndefined(z.string().regex(/^[1-9]\d{5}$/)),
 
     /**
      * Optional pinned courier id. When set, AWBs are assigned to this
@@ -401,6 +408,34 @@ export const apiEnvSchema = z
      * an unverified address, so a key without a sender is a misconfiguration
      * worth failing on at boot rather than discovering from a bounce.
      */
+    const emailJsSettings = [
+      value.EMAILJS_SERVICE_ID,
+      value.EMAILJS_TEMPLATE_ID,
+      value.EMAILJS_PUBLIC_KEY,
+      value.EMAILJS_PRIVATE_KEY,
+    ];
+    if (emailJsSettings.some(Boolean) && !emailJsSettings.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAILJS_SERVICE_ID'],
+        message: 'Set all four EMAILJS credentials together.',
+      });
+    }
+    if (
+      value.SHIPROCKET_PICKUP_PIN &&
+      !(
+        value.SHIPROCKET_API_EMAIL &&
+        value.SHIPROCKET_API_PASSWORD &&
+        value.SHIPROCKET_PICKUP_LOCATION
+      )
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SHIPROCKET_PICKUP_PIN'],
+        message: 'Shiprocket checkout requires the API user and pickup location.',
+      });
+    }
+
     const hasResendKey = Boolean(value.RESEND_API_KEY);
     const hasResendFrom = Boolean(value.RESEND_FROM_EMAIL);
     if (hasResendKey !== hasResendFrom) {

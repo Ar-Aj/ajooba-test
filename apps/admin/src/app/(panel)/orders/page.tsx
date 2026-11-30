@@ -39,7 +39,7 @@ const PAGE_SIZE = 25;
 
 /** The rail's own labels, so the words match the panel everywhere. */
 const STATUS_LABELS: Readonly<Record<string, string>> = {
-  placed: 'Placed',
+  placed: 'Awaiting confirmation',
   processing: 'Processing',
   shipped: 'Shipped',
   completed: 'Completed',

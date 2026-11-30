@@ -71,6 +71,8 @@ const emailLogSchema = new Schema(
     to: { type: String, required: true },
 
     subject: { type: String, default: '' },
+    provider: { type: String, enum: ['emailjs', 'resend'] },
+    nextAttemptAt: { type: Date },
 
     /**
      * How the delivery ended.

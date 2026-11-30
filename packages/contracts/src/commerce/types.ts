@@ -416,6 +416,25 @@ export interface ShippingConfiguration {
  * is how a store ends up telling a customer an order "shipped" when only a
  * label was generated.
  */
+export interface DeliveryOptions {
+  readonly checked: boolean;
+  readonly prepaid: boolean;
+  readonly cod: boolean;
+  readonly estimatedDays: number | null;
+  readonly shippingFee: number;
+}
+
+export interface CustomerShipment {
+  readonly id: string;
+  readonly orderNumber: string;
+  readonly status: ShipmentStatus;
+  readonly awbCode: string | null;
+  readonly courierName: string | null;
+  readonly trackingUrl: string | null;
+  readonly estimatedDelivery: string | null;
+  readonly updatedAt: string;
+}
+
 export interface Shipment {
   readonly id: string;
   readonly orderId: string;
@@ -431,6 +450,8 @@ export interface Shipment {
   readonly trackingStatusId: number | null;
   readonly estimatedDelivery: string | null;
   readonly labelUrl: string | null;
+  readonly manifestUrl?: string | null;
+  readonly trackingUrl?: string | null;
   readonly pickupRequestedAt: string | null;
   readonly failureReason: string | null;
   readonly createdAt: string;

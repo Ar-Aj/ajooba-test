@@ -207,6 +207,32 @@ export async function fetchOrders(query: OrderQuery): Promise<Page<Order>> {
   return get<Page<Order>>('/v1/admin/orders', query as Query);
 }
 
+export function fetchOrderNotifications(orderId: string) {
+  return get<
+    Array<{
+      id: string;
+      event: string;
+      recipient: string;
+      status: string;
+      detail: string;
+      createdAt: string;
+    }>
+  >('/v1/admin/orders/' + encodeURIComponent(orderId) + '/notifications');
+}
+
+export async function fetchOrderFulfillment(orderId: string) {
+  const [configuration, shipment] = await Promise.all([
+    get<import('@ajooba/contracts').ShippingConfiguration>('/v1/admin/shipments/configuration'),
+    get<import('@ajooba/contracts').Shipment>(
+      '/v1/admin/shipments/order/' + encodeURIComponent(orderId),
+    ).catch((error: unknown) => {
+      if (error instanceof OpsApiError && error.status === 404) return null;
+      throw error;
+    }),
+  ]);
+  return { configuration, shipment };
+}
+
 export async function fetchOrder(orderId: string): Promise<Order> {
   return get<Order>(`/v1/admin/orders/${encodeURIComponent(orderId)}`);
 }

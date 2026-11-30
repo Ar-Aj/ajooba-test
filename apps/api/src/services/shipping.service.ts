@@ -1,5 +1,13 @@
+import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
-import type { Order, Shipment, ShipmentStatus, ShippingConfiguration } from '@ajooba/contracts';
+import type {
+  CreateShipmentRequest,
+  CustomerShipment,
+  Order,
+  Shipment,
+  ShipmentStatus,
+  ShippingConfiguration,
+} from '@ajooba/contracts';
 import { ConflictError, NotFoundError, ValidationError } from '../core/errors.js';
 import { logger } from '../config/logger.js';
 import { OrderModel } from '../models/order.model.js';
@@ -11,7 +19,9 @@ import {
   cancelShiprocketOrder,
   createShiprocketOrder,
   fetchShiprocketOrder,
+  findShiprocketBooking,
   generateShiprocketLabel,
+  generateShiprocketManifest,
   isShiprocketConfigured,
   isShiprocketWebhookConfigured,
   requestShiprocketPickup,
@@ -74,6 +84,7 @@ interface ShipmentDoc {
   status: ShipmentStatus;
   provider: string;
   providerOrderId?: string | null;
+  providerReference?: string | null;
   providerShipmentId?: string | null;
   awbCode?: string | null;
   courierName?: string | null;
@@ -81,6 +92,8 @@ interface ShipmentDoc {
   trackingStatusId?: number | null;
   estimatedDelivery?: string | null;
   labelUrl?: string | null;
+  manifestUrl?: string | null;
+  trackingUrl?: string | null;
   pickupRequestedAt?: Date | null;
   failureReason?: string | null;
   createdAt: Date;
@@ -103,6 +116,8 @@ export function mapShipment(doc: ShipmentDoc): Shipment {
     trackingStatusId: doc.trackingStatusId ?? null,
     estimatedDelivery: doc.estimatedDelivery ?? null,
     labelUrl: doc.labelUrl ?? null,
+    manifestUrl: doc.manifestUrl ?? null,
+    trackingUrl: doc.trackingUrl ?? null,
     pickupRequestedAt: doc.pickupRequestedAt ? doc.pickupRequestedAt.toISOString() : null,
     failureReason: doc.failureReason ?? null,
     createdAt: doc.createdAt.toISOString(),
@@ -123,13 +138,13 @@ export function mapShipment(doc: ShipmentDoc): Shipment {
 interface Eligibility {
   readonly doc: OrderDoc;
   readonly order: Order;
-  readonly pickupLocation: string;
+  readonly pickupLocation: string | undefined;
 }
 
 /**
  * Resolve the order and assert it is shippable.
  */
-async function assertShippable(orderId: string): Promise<Eligibility> {
+async function assertShippable(orderId: string, manual: boolean): Promise<Eligibility> {
   if (!Types.ObjectId.isValid(orderId)) {
     throw new NotFoundError('Order');
   }
@@ -152,8 +167,11 @@ async function assertShippable(orderId: string): Promise<Eligibility> {
     throw new ConflictError('This order has not been paid, so it cannot be shipped.');
   }
 
+  if (doc.status !== 'processing') {
+    throw new ConflictError('Confirm this order before booking a shipment.');
+  }
   const pickupLocation = shiprocketPickupLocation();
-  if (!pickupLocation) {
+  if (!manual && (!pickupLocation || !isShiprocketConfigured())) {
     throw new ValidationError(
       'Shipping is not configured on this deployment. Set SHIPROCKET_PICKUP_LOCATION.',
     );
@@ -281,7 +299,7 @@ export function buildShiprocketOrderId(
   if (existingProviderReference) {
     return existingProviderReference;
   }
-  return `AJ-${orderNumber}`.slice(0, 50);
+  return orderNumber.length > 17 ? orderNumber.slice(0, 20) : `AJ-${orderNumber}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -326,11 +344,16 @@ export const SHIPPING_PACKAGE = {
 export async function createShipment(input: {
   orderId: string;
   courierId?: number | null;
+  parcel?: CreateShipmentRequest['parcel'];
+  manual?: CreateShipmentRequest['manual'];
   note?: string;
   actorEmail?: string;
   actorId?: string | null;
 }): Promise<Shipment> {
-  const { doc, order, pickupLocation } = await assertShippable(input.orderId);
+  const { doc, order, pickupLocation } = await assertShippable(
+    input.orderId,
+    Boolean(input.manual),
+  );
 
   const existing = await ShipmentModel.findOne({
     orderId: doc._id,
@@ -343,23 +366,72 @@ export async function createShipment(input: {
     );
   }
 
-  const providerReference = buildShiprocketOrderId(order.orderNumber);
+  const lease = new Date(Date.now() + 60_000);
+  const claimed = await OrderModel.updateOne(
+    {
+      _id: doc._id,
+      status: 'processing',
+      $or: [{ shipmentBooking: null }, { shipmentBooking: { $lte: new Date() } }],
+    },
+    { $set: { shipmentBooking: lease } },
+  );
+  if (!claimed.modifiedCount)
+    throw new ConflictError('The order changed or a booking is already in progress.');
 
-  // The durable claim, written before the provider is contacted.
-  const created = await ShipmentModel.create({
-    orderId: doc._id,
-    orderNumber: order.orderNumber,
-    status: 'pending',
-    provider: 'shiprocket',
-    providerReference,
-    ...(input.note ? { note: input.note } : {}),
-  });
+  const created = await (async () => {
+    try {
+      const previous = await ShipmentModel.find({ orderId: doc._id }).select('status').lean();
+      if (previous.some((entry) => entry.status !== 'failed' && entry.status !== 'cancelled')) {
+        throw new ConflictError('This order already has an active shipment.');
+      }
+      const reference = previous.length
+        ? createHash('sha256')
+            .update(order.id + '/' + previous.length)
+            .digest('hex')
+            .slice(0, 20)
+        : buildShiprocketOrderId(order.orderNumber);
+      return await ShipmentModel.create({
+        orderId: doc._id,
+        orderNumber: order.orderNumber,
+        status: input.manual ? 'created' : 'pending',
+        provider: input.manual ? 'manual' : 'shiprocket',
+        providerReference: reference,
+        ...input.manual,
+        ...(input.note ? { note: input.note } : {}),
+      });
+    } finally {
+      await OrderModel.updateOne(
+        { _id: doc._id, shipmentBooking: lease },
+        { $unset: { shipmentBooking: 1 } },
+      );
+    }
+  })();
+  if (input.manual) {
+    await writeAuditLog({
+      actorId: input.actorId ?? null,
+      actorEmail: input.actorEmail ?? 'system',
+      actorRole: 'system',
+      action: 'shipment-create',
+      entity: 'shipment',
+      entityId: created.id,
+      summary: 'Manual shipment recorded.',
+      changes: { orderNumber: order.orderNumber },
+      ip: null,
+    });
+    return mapShipment(created);
+  }
+  const quantity = order.items.reduce((total, line) => total + line.quantity, 0);
+  const parcel = input.parcel ?? {
+    ...SHIPPING_PACKAGE,
+    weight: SHIPPING_PACKAGE.weight * quantity,
+    height: SHIPPING_PACKAGE.height * quantity,
+  };
 
   try {
     const providerOrder = await createShiprocketOrder({
-      order_id: providerReference,
-      order_date: new Date().toISOString().slice(0, 10),
-      pickup_location: pickupLocation,
+      order_id: created.providerReference!,
+      order_date: order.placedAt.slice(0, 10),
+      pickup_location: pickupLocation!,
       billing_customer_name: order.shippingAddress.fullName,
       billing_address: order.shippingAddress.line1,
       ...(order.shippingAddress.line2 ? { billing_address_2: order.shippingAddress.line2 } : {}),
@@ -368,7 +440,9 @@ export async function createShipment(input: {
       billing_state: order.shippingAddress.state,
       billing_country: order.shippingAddress.country || 'India',
       billing_email: order.customerEmail,
-      billing_phone: order.customerPhone.replace(/\D/g, ''),
+      billing_phone: (order.shippingAddress.phone || order.customerPhone)
+        .replace(/\D/g, '')
+        .slice(-10),
       shipping_is_billing: true,
       order_items: order.items.map((item) => ({
         name: item.title,
@@ -376,24 +450,27 @@ export async function createShipment(input: {
         units: item.quantity,
         // `selling_price` is in whole rupees and is inclusive of tax, per the
         // documented contract.
-        selling_price: item.lineTotal,
+        selling_price: item.unitPrice,
       })),
       payment_method: order.paymentMethod === 'cod' ? 'COD' : 'Prepaid',
       // Shiprocket does not compute the subtotal; we must send it.
-      sub_total: order.subtotal,
-      length: SHIPPING_PACKAGE.length,
-      breadth: SHIPPING_PACKAGE.breadth,
-      height: SHIPPING_PACKAGE.height,
-      weight: SHIPPING_PACKAGE.weight,
+      sub_total: order.totalAmount - order.shippingFee,
+      shipping_charges: order.shippingFee,
+      ...parcel,
       ...(input.note ? { note: input.note } : {}),
     });
 
+    if (!providerOrder.order_id || !providerOrder.shipment_id) {
+      throw new ConflictError(
+        'Shiprocket returned an incomplete booking. Reconcile it in the carrier dashboard.',
+      );
+    }
     const updated = await ShipmentModel.findByIdAndUpdate(
       created._id,
       {
         $set: {
           status: 'created',
-          providerOrderId: providerOrder.order_id ?? providerReference,
+          providerOrderId: providerOrder.order_id,
           providerShipmentId: providerOrder.shipment_id,
           ...(providerOrder.awb_code ? { awbCode: providerOrder.awb_code } : {}),
           ...(providerOrder.courier_name ? { courierName: providerOrder.courier_name } : {}),
@@ -432,7 +509,15 @@ export async function createShipment(input: {
 
     await ShipmentModel.updateOne(
       { _id: created._id },
-      { $set: { status: 'failed', failureReason: reason.slice(0, 300) } },
+      {
+        $set: {
+          status:
+            error instanceof ShiprocketApiError && error.httpStatus === 422 && !error.retryable
+              ? 'failed'
+              : 'pending',
+          failureReason: reason.slice(0, 300),
+        },
+      },
     );
 
     logger.error(
@@ -470,23 +555,38 @@ export async function assignAwbAndGenerateLabel(input: {
     throw new ConflictError('This shipment has not been created with the carrier yet.');
   }
 
-  const courierId = input.courierId ?? shiprocketCourierId();
-
-  const awb = await assignShiprocketAwb({
-    shipmentId: shipment.providerShipmentId,
-    courierId,
-  });
+  if (shipment.status === 'awb_assigned' && shipment.labelUrl && shipment.awbCode)
+    return mapShipment(shipment);
+  if (!['created', 'awb_assigned'].includes(shipment.status))
+    throw new ConflictError('The current shipment status does not permit label generation.');
+  const awb = shipment.awbCode
+    ? { awb_code: shipment.awbCode, courier_name: shipment.courierName, courier_id: undefined }
+    : await assignShiprocketAwb({
+        shipmentId: shipment.providerShipmentId,
+        courierId: input.courierId ?? shiprocketCourierId(),
+      });
+  if (awb.awb_code)
+    await ShipmentModel.updateOne(
+      { _id: shipment._id, status: { $in: ['created', 'awb_assigned'] } },
+      {
+        $set: {
+          status: 'awb_assigned',
+          awbCode: awb.awb_code,
+          ...(awb.courier_name ? { courierName: awb.courier_name } : {}),
+        },
+      },
+    );
 
   let labelUrl = shipment.labelUrl ?? null;
 
   // A label needs an AWB, and the provider rejects the request without one.
-  if (awb.awb_code) {
+  if (awb.awb_code && !labelUrl) {
     const label = await generateShiprocketLabel(shipment.providerShipmentId);
     labelUrl = label.label_url ?? labelUrl;
   }
 
-  const updated = await ShipmentModel.findByIdAndUpdate(
-    shipment._id,
+  const updated = await ShipmentModel.findOneAndUpdate(
+    { _id: shipment._id, status: { $in: ['created', 'awb_assigned'] } },
     {
       $set: {
         status: 'awb_assigned',
@@ -536,11 +636,40 @@ export async function requestPickup(input: {
     throw new ConflictError('This shipment has not been created with the carrier yet.');
   }
 
-  await requestShiprocketPickup(shipment.providerShipmentId);
+  if (shipment.pickupRequestedAt) return mapShipment(shipment);
+  if (!shipment.awbCode || shipment.status !== 'awb_assigned')
+    throw new ConflictError('Generate the label before requesting pickup.');
+  if (!shipment.labelUrl) throw new ConflictError('Generate the label before requesting pickup.');
+  const claim = await ShipmentModel.updateOne(
+    { _id: shipment._id, status: 'awb_assigned', pickupRequestedAt: null, pickupAttemptedAt: null },
+    { $set: { pickupAttemptedAt: new Date() } },
+  );
+  if (!claim.modifiedCount)
+    throw new ConflictError('Pickup already requested or awaiting verification in Shiprocket.');
+  try {
+    await requestShiprocketPickup(shipment.providerShipmentId);
+  } catch (error) {
+    const rejected = error instanceof ShiprocketApiError && !error.retryable;
+    await ShipmentModel.updateOne(
+      { _id: shipment._id },
+      rejected
+        ? { $unset: { pickupAttemptedAt: 1 } }
+        : {
+            $set: {
+              failureReason:
+                'Pickup outcome unknown. Verify the pickup in Shiprocket before trying again.',
+            },
+          },
+    );
+    throw error;
+  }
 
   const updated = await ShipmentModel.findByIdAndUpdate(
     shipment._id,
-    { $set: { pickupRequestedAt: new Date() } },
+    {
+      $set: { pickupRequestedAt: new Date(), failureReason: null },
+      $unset: { pickupAttemptedAt: 1 },
+    },
     { returnDocument: 'after' },
   ).lean<ShipmentDoc | null>();
 
@@ -563,6 +692,27 @@ export async function requestPickup(input: {
 /* Cancellation                                                               */
 /* -------------------------------------------------------------------------- */
 
+export async function generateShipmentManifest(shipmentId: string): Promise<Shipment> {
+  const shipment = await ShipmentModel.findById(shipmentId).lean<ShipmentDoc | null>();
+  if (!shipment) throw new NotFoundError('Shipment');
+  if (shipment.manifestUrl) return mapShipment(shipment);
+  if (
+    !shipment.providerShipmentId ||
+    !shipment.pickupRequestedAt ||
+    !['awb_assigned', 'manifested'].includes(shipment.status)
+  ) {
+    throw new ConflictError('Schedule pickup before generating a manifest.');
+  }
+  const manifestUrl = await generateShiprocketManifest(shipment.providerShipmentId);
+  await ShipmentModel.updateOne({ _id: shipment._id }, { $set: { manifestUrl } });
+  const updated = await ShipmentModel.findOneAndUpdate(
+    { _id: shipment._id, status: { $in: ['awb_assigned', 'manifested'] } },
+    { $set: { status: 'manifested' } },
+    { returnDocument: 'after' },
+  ).lean<ShipmentDoc | null>();
+  return updated ? mapShipment(updated) : { ...mapShipment(shipment), manifestUrl };
+}
+
 /**
  * Cancel a shipment.
  *
@@ -581,8 +731,20 @@ export async function cancelShipment(input: {
     throw new NotFoundError('Shipment');
   }
 
-  if (shipment.status === 'delivered') {
-    throw new ConflictError('A delivered shipment cannot be cancelled.');
+  const order = await OrderModel.findById(shipment.orderId).select('status').lean();
+  if (
+    ['shipped', 'out_for_delivery', 'delivered'].includes(shipment.status) ||
+    order?.status === 'shipped' ||
+    order?.status === 'completed'
+  ) {
+    throw new ConflictError('Handle a collected parcel through the carrier return workflow.');
+  }
+  if (
+    shipment.provider === 'shiprocket' &&
+    !shipment.providerOrderId &&
+    shipment.status === 'pending'
+  ) {
+    throw new ConflictError('Check the booking in Shiprocket before cancelling or retrying.');
   }
   if (shipment.status === 'cancelled') {
     // Idempotent.
@@ -708,6 +870,7 @@ export async function applyTrackingUpdate(input: {
   providerStatus?: string | null;
   providerStatusId?: number | null;
   estimatedDelivery?: string | null;
+  trackingUrl?: string | null;
   scans?: Array<{
     date?: string;
     status?: string;
@@ -731,15 +894,17 @@ export async function applyTrackingUpdate(input: {
   }
 
   const mapped = mapTrackingStatus(input.providerStatus ?? undefined);
+  const trackingLink = input.trackingUrl?.startsWith('https://')
+    ? { trackingUrl: input.trackingUrl }
+    : {};
 
-  // A terminal shipment is never moved backwards by a later scan.
-  const isTerminal = shipment.status === 'delivered' || shipment.status === 'cancelled';
-  if (isTerminal) {
+  if (shipment.status === 'cancelled') {
     // The scans are still refreshed, so the operator sees the full history.
     await ShipmentModel.updateOne(
       { _id: shipment._id },
       {
         $set: {
+          ...trackingLink,
           ...(input.scans ? { scans: input.scans.slice(-50) } : {}),
           ...(input.estimatedDelivery ? { estimatedDelivery: input.estimatedDelivery } : {}),
         },
@@ -748,14 +913,31 @@ export async function applyTrackingUpdate(input: {
     return { shipment: mapShipment(shipment), orderChanged: false };
   }
 
-  const nextStatus: ShipmentStatus = mapped ?? shipment.status;
+  const progress = [
+    'pending',
+    'created',
+    'awb_assigned',
+    'manifested',
+    'shipped',
+    'out_for_delivery',
+    'delivered',
+  ];
+  const nextStatus =
+    shipment.status !== 'delivered' &&
+    mapped &&
+    (mapped === 'cancelled' || progress.indexOf(mapped) >= progress.indexOf(shipment.status))
+      ? mapped
+      : shipment.status;
 
-  const updated = await ShipmentModel.findByIdAndUpdate(
-    shipment._id,
+  const updated = await ShipmentModel.findOneAndUpdate(
+    { _id: shipment._id, status: shipment.status },
     {
       $set: {
         status: nextStatus,
-        ...(input.providerStatus ? { trackingStatus: input.providerStatus } : {}),
+        ...trackingLink,
+        ...(input.providerStatus && (mapped === null || mapped === nextStatus)
+          ? { trackingStatus: input.providerStatus }
+          : {}),
         ...(input.providerStatusId !== undefined && input.providerStatusId !== null
           ? { trackingStatusId: input.providerStatusId }
           : {}),
@@ -766,6 +948,7 @@ export async function applyTrackingUpdate(input: {
     { returnDocument: 'after' },
   ).lean<ShipmentDoc | null>();
 
+  if (!updated) return applyTrackingUpdate(input);
   let orderChanged = false;
 
   /*
@@ -802,18 +985,23 @@ export async function applyTrackingUpdate(input: {
 
     orderChanged = result.modifiedCount > 0;
 
-    /*
-     * The dispatch email is sent on the `shipped` transition only. A
-     * delivery is a different event and is handled by the order service's
-     * own status-change notification, so it is not duplicated here.
-     */
-    if (orderChanged && !delivered) {
-      await notifyOrderDispatched(shipment.orderId, nextStatus);
+    // A replay can finish the order update and enqueueing after a partial failure.
+    // The outbox's unique key makes repeated enqueueing safe.
+    if (orderChanged || mapped === nextStatus) {
+      await notifyCarrierUpdate(updated, nextStatus, orderChanged);
     }
   }
 
+  if (
+    nextStatus !== 'delivered' &&
+    nextStatus !== 'cancelled' &&
+    input.providerStatus &&
+    /\b(?:NDR|RTO|UNDELIVERED|DELIVERY FAILED)\b/i.test(input.providerStatus.replaceAll('_', ' '))
+  ) {
+    await notifyCarrierUpdate(updated, 'delivery-exception', false);
+  }
   return {
-    shipment: mapShipment(updated ?? shipment),
+    shipment: mapShipment(updated),
     orderChanged,
   };
 }
@@ -837,17 +1025,16 @@ export async function applyTrackingUpdate(input: {
  * `shipped` sends the dispatch email. `delivered` is handled by the order
  * service's own status-change notification, so it is not duplicated here.
  */
-async function notifyOrderDispatched(
-  orderId: Types.ObjectId,
-  status: ShipmentStatus,
+async function notifyCarrierUpdate(
+  shipment: ShipmentDoc,
+  status: ShipmentStatus | 'delivery-exception',
+  orderChanged: boolean,
 ): Promise<void> {
-  if (status !== 'shipped') {
-    return;
-  }
+  const orderId = shipment.orderId;
 
   try {
-    const { renderOrderShipped } = await import('./email-templates.js');
-    const { notifyOrderEvent } = await import('./notification.service.js');
+    const { renderOrderShipped, renderOrderDelivered } = await import('./email-templates.js');
+    const { notifyOrderEvent, renderOrderProgress } = await import('./notification.service.js');
     const { mapOrder } = await import('./order.service.js');
 
     const order = await OrderModel.findById(orderId).lean<Parameters<typeof mapOrder>[0] | null>();
@@ -856,13 +1043,40 @@ async function notifyOrderDispatched(
     }
 
     const projected = mapOrder(order);
-    await notifyOrderEvent({
-      template: 'order-shipped',
+    const message = {
       orderId: order._id,
       orderNumber: projected.orderNumber,
       to: projected.customerEmail,
-      rendered: renderOrderShipped(projected, {}),
-    });
+    };
+    if (status === 'delivered') {
+      await notifyOrderEvent({
+        ...message,
+        template: 'order-delivered',
+        rendered: renderOrderDelivered(projected),
+      });
+      return;
+    }
+    if (orderChanged) {
+      const shipping = mapShipment(shipment);
+      await notifyOrderEvent({
+        ...message,
+        template: 'order-shipped',
+        rendered: renderOrderShipped(projected, {
+          courierName: shipping.courierName,
+          awbCode: shipping.awbCode,
+          trackingUrl: shipping.trackingUrl ?? null,
+        }),
+      });
+    }
+    if (status === 'out_for_delivery' || status === 'delivery-exception') {
+      const template =
+        status === 'out_for_delivery' ? 'order-out-for-delivery' : 'order-delivery-exception';
+      await notifyOrderEvent({
+        ...message,
+        template,
+        rendered: renderOrderProgress(projected, template),
+      });
+    }
   } catch (error) {
     logger.warn(
       {
@@ -891,6 +1105,32 @@ export async function refreshShipmentTracking(shipmentId: string): Promise<Shipm
     return null;
   }
 
+  if (shipment.provider !== 'shiprocket') return mapShipment(shipment);
+  if (shipment.status === 'pending' && !shipment.providerOrderId && shipment.providerReference) {
+    const booking = await findShiprocketBooking(shipment.providerReference);
+    if (!booking) {
+      throw new ConflictError(
+        'Booking still needs review. Search Shiprocket for reference ' +
+          shipment.providerReference +
+          '.',
+      );
+    }
+    const recovered = await ShipmentModel.findOneAndUpdate(
+      { _id: shipment._id, status: 'pending', providerOrderId: null },
+      {
+        $set: {
+          status: booking.awbCode ? 'awb_assigned' : 'created',
+          providerOrderId: booking.orderId,
+          providerShipmentId: booking.shipmentId,
+          ...(booking.awbCode ? { awbCode: booking.awbCode } : {}),
+          ...(booking.courierName ? { courierName: booking.courierName } : {}),
+          failureReason: null,
+        },
+      },
+      { returnDocument: 'after' },
+    ).lean<ShipmentDoc | null>();
+    return recovered ? mapShipment(recovered) : getShipment(shipmentId);
+  }
   let tracking: ShiprocketTracking;
   if (shipment.awbCode) {
     tracking = await trackShiprocketAwb(shipment.awbCode);
@@ -906,6 +1146,7 @@ export async function refreshShipmentTracking(shipmentId: string): Promise<Shipm
     providerStatus: tracking.current_status ?? tracking.shipment_status ?? null,
     providerStatusId: tracking.current_status_id ?? null,
     estimatedDelivery: tracking.etd ?? null,
+    trackingUrl: tracking.track_url ?? null,
     scans: (tracking.scans ?? []).map((scan) => ({
       date: scan.date,
       status: scan.status,
@@ -1005,4 +1246,17 @@ export async function getShipmentForCustomer(
   }
 
   return getShipmentForOrder(orderId);
+}
+
+export function customerShipment(shipment: Shipment): CustomerShipment {
+  return {
+    id: shipment.id,
+    orderNumber: shipment.orderNumber,
+    status: shipment.status,
+    awbCode: shipment.awbCode,
+    courierName: shipment.courierName,
+    trackingUrl: shipment.trackingUrl ?? null,
+    estimatedDelivery: shipment.estimatedDelivery,
+    updatedAt: shipment.updatedAt,
+  };
 }

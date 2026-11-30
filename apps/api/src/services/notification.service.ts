@@ -7,6 +7,9 @@ import {
   isRecipientAllowed,
   sendEmail,
 } from './resend.service.js';
+import { env } from '../config/env.js';
+import { EmailJsError, isEmailJsConfigured, sendEmailJs } from './emailjs.service.js';
+import type { Order } from '@ajooba/contracts';
 import type { RenderedEmail } from './email-templates.js';
 
 /**
@@ -45,6 +48,31 @@ export interface EnqueueResult {
 
 /** How many delivery attempts a single email gets. */
 const MAX_ATTEMPTS = 5;
+type EmailProvider = 'resend' | 'emailjs';
+type OrderEvent =
+  | 'order-accepted'
+  | 'order-shipped'
+  | 'order-out-for-delivery'
+  | 'order-delivery-exception'
+  | 'order-delivered'
+  | 'order-cancelled';
+
+function commerceProvider(template: string): EmailProvider {
+  return template !== 'password-reset' && isEmailJsConfigured() ? 'emailjs' : 'resend';
+}
+
+function configured(provider: EmailProvider): boolean {
+  return provider === 'emailjs' ? isEmailJsConfigured() : isEmailConfigured();
+}
+
+function allowed(to: string, provider: EmailProvider): boolean {
+  if (provider === 'emailjs' && env.EMAIL_ALLOWLIST?.trim()) {
+    return env.EMAIL_ALLOWLIST.split(',').some(
+      (email) => email.trim().toLowerCase() === to.trim().toLowerCase(),
+    );
+  }
+  return isRecipientAllowed(to);
+}
 
 /* -------------------------------------------------------------------------- */
 /* Recording                                                                  */
@@ -82,6 +110,7 @@ async function enqueue(input: {
       returnId: input.returnId,
       returnNumber: input.returnNumber,
       status: 'queued',
+      provider: commerceProvider(input.template),
       correlationId: input.correlationId,
     });
 
@@ -184,7 +213,8 @@ async function enqueueAndMaybeSend(input: {
    */
   const key = input.idempotencyKey.trim().slice(0, 256);
 
-  if (!isEmailConfigured()) {
+  const provider = commerceProvider(input.template);
+  if (!configured(provider)) {
     return markSkipped({
       template: input.template,
       idempotencyKey: key,
@@ -199,7 +229,7 @@ async function enqueueAndMaybeSend(input: {
     });
   }
 
-  if (!isRecipientAllowed(input.to)) {
+  if (!allowed(input.to, provider)) {
     return markSkipped({
       template: input.template,
       idempotencyKey: key,
@@ -219,7 +249,7 @@ async function enqueueAndMaybeSend(input: {
     return recorded;
   }
 
-  if (!trySend) {
+  if (!trySend || provider === 'emailjs') {
     return recorded;
   }
 
@@ -254,11 +284,24 @@ interface AttemptResult {
  */
 async function attemptDelivery(
   logId: string,
-  input: { template: string; to: string; rendered: RenderedEmail },
+  input: { template: string; to: string; rendered: RenderedEmail; provider?: EmailProvider },
 ): Promise<AttemptResult> {
   const attempts = await EmailLogModel.findByIdAndUpdate(
     logId,
-    { $inc: { attempts: 1 }, $set: { lastAttemptAt: new Date() } },
+    {
+      $inc: { attempts: 1 },
+      $set: {
+        lastAttemptAt: new Date(),
+        ...(input.provider === 'emailjs'
+          ? {
+              status: 'failed',
+              detail:
+                'Submission interrupted or in progress. Check EmailJS history before resending.',
+            }
+          : {}),
+      },
+      ...(input.provider === 'emailjs' ? { $unset: { nextAttemptAt: 1 } } : {}),
+    },
     { returnDocument: 'after' },
   ).lean<{ attempts?: number } | null>();
 
@@ -270,6 +313,14 @@ async function attemptDelivery(
   }
 
   try {
+    if (input.provider === 'emailjs') {
+      await sendEmailJs(input.to, input.rendered);
+      await EmailLogModel.updateOne(
+        { _id: logId },
+        { $set: { status: 'sent', sentAt: new Date(), detail: '' }, $unset: { nextAttemptAt: 1 } },
+      );
+      return { status: 'sent', detail: '' };
+    }
     const result = await sendEmail({
       to: input.to,
       subject: input.rendered.subject,
@@ -303,7 +354,21 @@ async function attemptDelivery(
 
     await EmailLogModel.updateOne(
       { _id: logId },
-      { $set: { status: 'failed', detail: detail.slice(0, 300) } },
+      {
+        $set: {
+          status: 'failed',
+          detail: detail.slice(0, 300),
+          ...(input.provider === 'emailjs'
+            ? error instanceof EmailJsError && error.retryable
+              ? {
+                  nextAttemptAt: new Date(
+                    Date.now() + 30_000 * 2 ** Math.max(0, (attempts?.attempts ?? 1) - 1),
+                  ),
+                }
+              : { attempts: MAX_ATTEMPTS }
+            : {}),
+        },
+      },
     );
 
     logger.warn({ logId, template: input.template, err: detail }, 'Failed to send email');
@@ -321,7 +386,10 @@ async function attemptDelivery(
  * Returns a small summary so a caller (and a test) can assert on it without
  * reading the collection.
  */
-export async function dispatchPending(limit = 25): Promise<{
+export async function dispatchPending(
+  limit = 25,
+  provider: EmailProvider = 'resend',
+): Promise<{
   attempted: number;
   sent: number;
   failed: number;
@@ -329,6 +397,10 @@ export async function dispatchPending(limit = 25): Promise<{
   const rows = await EmailLogModel.find({
     status: { $in: ['queued', 'failed'] },
     attempts: { $lt: MAX_ATTEMPTS },
+    provider: provider === 'emailjs' ? 'emailjs' : { $ne: 'emailjs' },
+    ...(provider === 'emailjs'
+      ? { $or: [{ status: 'queued' }, { nextAttemptAt: { $lte: new Date() } }] }
+      : {}),
   })
     .sort({ createdAt: 1 })
     .limit(limit)
@@ -340,7 +412,7 @@ export async function dispatchPending(limit = 25): Promise<{
   let failed = 0;
 
   for (const row of rows) {
-    if (!isEmailConfigured() || !isRecipientAllowed(row.to)) {
+    if (!configured(provider) || !allowed(row.to, provider)) {
       await EmailLogModel.updateOne(
         { _id: row._id },
         { $set: { status: 'skipped', detail: 'No longer deliverable in this environment.' } },
@@ -360,13 +432,20 @@ export async function dispatchPending(limit = 25): Promise<{
     if (!rendered) {
       await EmailLogModel.updateOne(
         { _id: row._id },
-        { $set: { status: 'failed', detail: 'The order for this email no longer exists.' } },
+        {
+          $set: {
+            status: 'failed',
+            detail: 'The order for this email no longer exists.',
+            attempts: MAX_ATTEMPTS,
+          },
+        },
       );
       failed += 1;
       continue;
     }
 
     const outcome = await attemptDelivery(row._id.toString(), {
+      provider,
       template: row.template,
       to: row.to,
       rendered,
@@ -478,11 +557,26 @@ async function reRender(template: string, logId: string): Promise<RenderedEmail 
 
   const projected = mapOrder(order);
 
+  if (template.startsWith('operations-')) {
+    return renderOperationsEvent(projected, template.slice('operations-'.length));
+  }
+
   switch (template) {
+    case 'order-accepted':
+    case 'order-out-for-delivery':
+    case 'order-delivery-exception':
+      return renderOrderProgress(projected, template);
     case 'order-confirmation':
       return templates.renderOrderConfirmation(projected, orderUrlFor(projected.orderNumber));
-    case 'order-shipped':
-      return templates.renderOrderShipped(projected, {});
+    case 'order-shipped': {
+      const { getShipmentForOrder } = await import('./shipping.service.js');
+      const shipment = await getShipmentForOrder(projected.id);
+      return templates.renderOrderShipped(projected, {
+        courierName: shipment?.courierName ?? null,
+        awbCode: shipment?.awbCode ?? null,
+        trackingUrl: shipment?.trackingUrl ?? null,
+      });
+    }
     case 'order-delivered':
       return templates.renderOrderDelivered(projected);
     case 'order-cancelled':
@@ -500,7 +594,7 @@ async function reRender(template: string, logId: string): Promise<RenderedEmail 
 /** Build the storefront URL for an order. */
 function orderUrlFor(orderNumber: string): string {
   const base = process.env.STOREFRONT_PUBLIC_URL ?? '';
-  return `${base.replace(/\/$/, '')}/orders/${encodeURIComponent(orderNumber)}`;
+  return `${base.replace(/\/$/, '')}/account/orders/${encodeURIComponent(orderNumber)}`;
 }
 
 /** Record (and normally deliver) an order confirmation. */
@@ -513,7 +607,7 @@ export async function notifyOrderConfirmation(input: {
   /** Set false to only record the intent, e.g. from a webhook. */
   trySend?: boolean;
 }): Promise<EnqueueResult> {
-  return enqueueAndMaybeSend({
+  const result = await enqueueAndMaybeSend({
     template: 'order-confirmation',
     idempotencyKey: `order-confirmation/${input.orderNumber}`,
     to: input.to,
@@ -523,18 +617,20 @@ export async function notifyOrderConfirmation(input: {
     correlationId: input.correlationId,
     ...(input.trySend === undefined ? {} : { trySend: input.trySend }),
   });
+  await notifyOperations(input.orderId, input.orderNumber, 'order-confirmation');
+  return result;
 }
 
 /** Record (and normally deliver) a generic order notification by template. */
 export async function notifyOrderEvent(input: {
-  template: 'order-shipped' | 'order-delivered' | 'order-cancelled';
+  template: OrderEvent;
   orderId: Types.ObjectId | string;
   orderNumber: string;
   to: string;
   rendered: RenderedEmail;
   correlationId?: string;
 }): Promise<EnqueueResult> {
-  return enqueueAndMaybeSend({
+  const result = await enqueueAndMaybeSend({
     template: input.template,
     idempotencyKey: `${input.template}/${input.orderNumber}`,
     to: input.to,
@@ -543,6 +639,8 @@ export async function notifyOrderEvent(input: {
     orderNumber: input.orderNumber,
     correlationId: input.correlationId,
   });
+  await notifyOperations(input.orderId, input.orderNumber, input.template);
+  return result;
 }
 
 /** Record (and normally deliver) a return notification by template. */
@@ -556,7 +654,7 @@ export async function notifyReturnEvent(input: {
   rendered: RenderedEmail;
   correlationId?: string;
 }): Promise<EnqueueResult> {
-  return enqueueAndMaybeSend({
+  const result = await enqueueAndMaybeSend({
     template: input.template,
     // Keyed on the return's own id, because one order can carry several.
     idempotencyKey: `${input.template}/${String(input.returnId)}`,
@@ -568,6 +666,8 @@ export async function notifyReturnEvent(input: {
     ...(input.returnNumber === undefined ? {} : { returnNumber: input.returnNumber }),
     correlationId: input.correlationId,
   });
+  await notifyOperations(input.orderId, input.orderNumber, input.template, String(input.returnId));
+  return result;
 }
 
 /**
@@ -630,4 +730,77 @@ function emailAllowlistSize(): number {
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0).length;
+}
+
+const progressCopy = {
+  'order-accepted': 'The shop confirmed your order and is preparing it for dispatch.',
+  'order-out-for-delivery': 'Your parcel is out for delivery.',
+  'order-delivery-exception':
+    'The courier reported a delivery issue. See your order or contact us for help.',
+};
+
+export function renderOrderProgress(order: Order, event: keyof typeof progressCopy): RenderedEmail {
+  const text =
+    progressCopy[event] +
+    '\n\nView order ' +
+    order.orderNumber +
+    ': ' +
+    orderUrlFor(order.orderNumber);
+  return {
+    subject: 'Update on order ' + order.orderNumber,
+    text,
+    html: '<p>' + progressCopy[event] + '</p>',
+    tag: event,
+  };
+}
+
+const operationsCopy: Record<string, string> = {
+  'order-confirmation': 'New order',
+  'order-accepted': 'Order accepted',
+  'order-shipped': 'Order shipped',
+  'order-out-for-delivery': 'Order out for delivery',
+  'order-delivery-exception': 'Delivery issue',
+  'order-delivered': 'Order delivered',
+  'order-cancelled': 'Order cancelled',
+  'return-acknowledged': 'Return requested',
+  'return-approved': 'Return approved',
+  'return-rejected': 'Return declined',
+  'return-refunded': 'Refund settled',
+};
+
+function renderOperationsEvent(
+  order: Pick<Order, 'id' | 'orderNumber'>,
+  event: string,
+): RenderedEmail {
+  const subject = (operationsCopy[event] ?? 'Order update') + ' · ' + order.orderNumber;
+  const text =
+    subject +
+    '\n\nOpen the order: ' +
+    env.ADMIN_PUBLIC_URL.replace(/\/$/, '') +
+    '/orders/' +
+    encodeURIComponent(order.id);
+  return {
+    subject,
+    text,
+    html: '<p>Open the order in Ajooba Admin.</p>',
+    tag: 'operations-' + event,
+  };
+}
+
+async function notifyOperations(
+  orderId: Types.ObjectId | string,
+  orderNumber: string,
+  event: string,
+  eventId = orderNumber,
+): Promise<void> {
+  if (!env.ORDER_OPERATIONS_EMAIL || !isEmailJsConfigured()) return;
+  const template = 'operations-' + event;
+  await enqueueAndMaybeSend({
+    template,
+    idempotencyKey: template + '/' + eventId,
+    to: env.ORDER_OPERATIONS_EMAIL,
+    rendered: renderOperationsEvent({ id: String(orderId), orderNumber }, event),
+    orderId,
+    orderNumber,
+  });
 }

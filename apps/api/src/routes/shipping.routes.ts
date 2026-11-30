@@ -4,6 +4,7 @@ import {
   SHIPMENT_STATUSES,
   cancelShipmentRequestSchema,
   createShipmentRequestSchema,
+  type CreateShipmentRequest,
 } from '@ajooba/contracts';
 import { NotFoundError, UnauthorizedError } from '../core/errors.js';
 import { getRequestId } from '../middleware/error-handler.js';
@@ -17,9 +18,11 @@ import {
   cancelShipment,
   createShipment,
   getShipment,
+  generateShipmentManifest,
   getShipmentForCustomer,
   getShipmentForOrder,
   listShipments,
+  customerShipment,
   refreshShipmentTracking,
   requestPickup,
   shippingConfiguration,
@@ -94,7 +97,7 @@ orderShippingRouter.get('/orders/:orderId/shipment', requireCustomer, async (req
       throw new NotFoundError('Shipment');
     }
 
-    sendSuccess(res, shipment, getRequestId(req));
+    sendSuccess(res, customerShipment(shipment), getRequestId(req));
   } catch (error) {
     next(error);
   }
@@ -200,11 +203,13 @@ adminShipmentsRouter.post(
   async (req, res, next) => {
     try {
       const principal = req.principal;
-      const body = validatedBody<{ courierId?: number; note?: string }>(req);
+      const body = validatedBody<CreateShipmentRequest>(req);
 
       const shipment = await createShipment({
         orderId: routeParam(req, 'orderId'),
         courierId: body.courierId ?? null,
+        ...(body.parcel ? { parcel: body.parcel } : {}),
+        ...(body.manual ? { manual: body.manual } : {}),
         ...(body.note ? { note: body.note } : {}),
         actorEmail: principal?.email ?? 'system',
         actorId: principal?.id ?? null,
@@ -261,6 +266,20 @@ adminShipmentsRouter.post(
         actorEmail: principal?.email ?? 'system',
         actorId: principal?.id ?? null,
       });
+      sendSuccess(res, shipment, getRequestId(req));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+adminShipmentsRouter.post(
+  '/:shipmentId/manifest',
+  requireAdmin,
+  requirePermission('shipping:write'),
+  async (req, res, next) => {
+    try {
+      const shipment = await generateShipmentManifest(routeParam(req, 'shipmentId'));
       sendSuccess(res, shipment, getRequestId(req));
     } catch (error) {
       next(error);

@@ -556,7 +556,7 @@ async function sendOrderConfirmation(orderId: Types.ObjectId): Promise<void> {
       to: projected.customerEmail,
       rendered: renderOrderConfirmation(
         projected,
-        `${storefrontBase}/orders/${encodeURIComponent(projected.orderNumber)}`,
+        `${storefrontBase}/account/orders/${encodeURIComponent(projected.orderNumber)}`,
       ),
     });
   } catch (error) {

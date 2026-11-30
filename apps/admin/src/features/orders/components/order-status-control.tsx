@@ -35,10 +35,14 @@ export function OrderStatusControl({
   orderId,
   current,
   orderNumber,
+  canConfirm,
+  carrierManaged,
 }: {
   orderId: string;
   current: OrderStatus;
   orderNumber: string;
+  canConfirm: boolean;
+  carrierManaged: boolean;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<OrderStatus | null>(null);
@@ -46,7 +50,11 @@ export function OrderStatusControl({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const destinations = ORDER_TRANSITIONS[current];
+  const destinations = ORDER_TRANSITIONS[current].filter(
+    (status) =>
+      (status !== 'processing' || canConfirm) &&
+      (!carrierManaged || !['shipped', 'completed', 'cancelled'].includes(status)),
+  );
 
   async function submit() {
     if (!pending) return;

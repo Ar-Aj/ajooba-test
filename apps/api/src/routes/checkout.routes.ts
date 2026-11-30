@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   adminOrderQuerySchema,
   checkoutRequestSchema,
+  deliveryOptionsQuerySchema,
   orderStatusUpdateRequestSchema,
   verifyPaymentRequestSchema,
   type AddressInput,
@@ -42,7 +43,9 @@ import {
   paymentConfiguration,
   verifyAndSettlePayment,
 } from '../services/payment.service.js';
+import { EmailLogModel } from '../models/email-log.model.js';
 import { UserModel } from '../models/user.model.js';
+import { deliveryOptions } from '../services/delivery.service.js';
 import { writeAuditLog } from '../services/audit.service.js';
 
 /**
@@ -138,6 +141,25 @@ async function resolveAddress(
   };
 }
 
+checkoutRouter.get(
+  '/delivery-options',
+  requireCustomer,
+  checkoutLimiter,
+  validateQuery(deliveryOptionsQuerySchema),
+  async (req, res, next) => {
+    try {
+      const customerId = req.principal?.id;
+      if (!customerId) throw new UnauthorizedError();
+      const query = validated<'query', { postalCode: string }>(req, 'query');
+      const cart = await buildCart({ customerId });
+      const options = await deliveryOptions(query.postalCode, cart);
+      sendSuccess(res, options, getRequestId(req));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 /**
  * Place an order.
  */
@@ -192,6 +214,13 @@ checkoutRouter.post(
         body.shippingAddress,
         'shipping',
       );
+      const delivery = await deliveryOptions(shippingAddress.postalCode, cart, body.paymentMethod);
+      if (delivery.checked && !delivery[body.paymentMethod === 'cod' ? 'cod' : 'prepaid']) {
+        throw new ConflictError(
+          'This payment and delivery combination is unavailable for your PIN code.',
+        );
+      }
+      const couponCode = body.couponCode ?? cart.coupon?.code;
       const billingAddress =
         body.billingAddressId || body.billingAddress
           ? await resolveAddress(
@@ -230,14 +259,35 @@ checkoutRouter.post(
         customerPhone: resolvedCustomerPhone,
         shippingAddress,
         billingAddress,
-        ...(body.couponCode ? { couponCode: body.couponCode } : {}),
+        ...(couponCode ? { couponCode } : {}),
         paymentMethod: body.paymentMethod,
+        ...(body.expectedTotal === undefined ? {} : { expectedTotal: body.expectedTotal }),
         idempotencyKey,
         lines: cart.items.map((item) => ({
           variantId: item.variantId,
           quantity: item.quantity,
         })),
       });
+
+      if (order.paymentMethod === 'cod') {
+        try {
+          const { notifyOrderConfirmation } = await import('../services/notification.service.js');
+          const { renderOrderConfirmation } = await import('../services/email-templates.js');
+          const { env } = await import('../config/env.js');
+          const orderUrl =
+            env.STOREFRONT_PUBLIC_URL.replace(/\/$/, '') +
+            '/account/orders/' +
+            encodeURIComponent(order.orderNumber);
+          await notifyOrderConfirmation({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            to: order.customerEmail,
+            rendered: renderOrderConfirmation(order, orderUrl),
+          });
+        } catch (error) {
+          req.log.warn({ orderId: order.id, err: error }, 'Could not record COD receipt email');
+        }
+      }
 
       // The cart is emptied only after the order exists.
       await deleteCart({ customerId: principal.id });
@@ -508,6 +558,37 @@ adminOrdersRouter.get(
   },
 );
 
+adminOrdersRouter.get(
+  '/:orderId/notifications',
+  requireAdmin,
+  requirePermission('orders:read'),
+  async (req, res, next) => {
+    try {
+      const orderId = routeParam(req, 'orderId');
+      if (!(await getOrderById(orderId))) throw new NotFoundError('Order');
+      const notifications = await EmailLogModel.find({ orderId })
+        .sort({ createdAt: -1 })
+        .limit(25)
+        .select('template to status detail createdAt')
+        .lean();
+      sendSuccess(
+        res,
+        notifications.map((entry) => ({
+          id: String(entry._id),
+          event: entry.template,
+          recipient: entry.to,
+          status: entry.status,
+          detail: entry.detail,
+          createdAt: entry.createdAt.toISOString(),
+        })),
+        getRequestId(req),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 /**
  * Move an order to a new status.
  */
@@ -520,7 +601,12 @@ adminOrdersRouter.patch(
     try {
       const principal = req.principal;
       const body = validatedBody<OrderStatusUpdateRequest>(req);
-      const order = await updateOrderStatus(routeParam(req, 'orderId'), body.status, body.note);
+      const order = await updateOrderStatus(
+        routeParam(req, 'orderId'),
+        body.status,
+        body.note,
+        principal?.id,
+      );
 
       await writeAuditLog({
         actorId: principal?.id ?? null,

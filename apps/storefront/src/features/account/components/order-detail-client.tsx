@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import type { Order } from '@ajooba/contracts';
+import type { CustomerShipment, Order } from '@ajooba/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-states';
@@ -23,6 +23,7 @@ export function OrderDetailClient() {
   const params = useParams<{ id: string }>();
   const orderNumber = decodeURIComponent(String(params.id ?? ''));
   const [order, setOrder] = useState<Order | null>(null);
+  const [tracking, setTracking] = useState<{ shipment: CustomerShipment; orderId: string }>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>();
 
@@ -34,6 +35,13 @@ export function OrderDetailClient() {
     customerApiRequest<Order>(`/v1/orders/${encodeURIComponent(orderNumber)}`)
       .then((result) => {
         if (!cancelled) setOrder(result);
+        void customerApiRequest<CustomerShipment>(
+          '/v1/shipments/orders/' + encodeURIComponent(result.id) + '/shipment',
+        )
+          .then((shipment) => {
+            if (!cancelled) setTracking({ shipment, orderId: result.id });
+          })
+          .catch(() => {});
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -73,6 +81,10 @@ export function OrderDetailClient() {
     );
   }
 
+  const shipment =
+    tracking?.orderId === order.id && tracking.shipment.status !== 'cancelled'
+      ? tracking.shipment
+      : null;
   const currentIndex = TIMELINE.findIndex((stage) => stage.key === order.status);
   const activeIndex = currentIndex === -1 ? 0 : currentIndex;
 
@@ -103,6 +115,32 @@ export function OrderDetailClient() {
           </div>
         </div>
 
+        {shipment && (
+          <div className="mt-5 rounded-xl border border-ink-200 px-4 py-3">
+            <h2 className="font-medium">Shipment tracking</h2>
+            <p className="step-sm mt-1 text-ink-600">
+              {shipment.courierName ?? 'Courier'} · {shipment.status.replaceAll('_', ' ')}
+            </p>
+            {shipment.awbCode && (
+              <p className="step-sm text-ink-600">Tracking number {shipment.awbCode}</p>
+            )}
+            {shipment.estimatedDelivery && (
+              <p className="step-sm text-ink-600">
+                Estimated delivery {shipment.estimatedDelivery}
+              </p>
+            )}
+            {shipment.trackingUrl?.startsWith('https://') && (
+              <a
+                href={shipment.trackingUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="step-sm mt-2 inline-block underline"
+              >
+                Track with courier
+              </a>
+            )}
+          </div>
+        )}
         {order.status !== 'cancelled' ? (
           <ol className="mt-6 space-y-0" aria-label="Order tracking">
             {TIMELINE.map((stage, index) => {

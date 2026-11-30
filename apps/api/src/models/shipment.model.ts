@@ -71,15 +71,19 @@ const shipmentSchema = new Schema(
     /** The provider's own status string, kept verbatim. */
     trackingStatus: { type: String },
     trackingStatusId: { type: Number },
+    trackingCheckedAt: { type: Date },
 
     /** The provider's estimated delivery date, verbatim. */
     estimatedDelivery: { type: String },
 
     /** Where the shipping label can be downloaded. */
     labelUrl: { type: String },
+    manifestUrl: { type: String },
+    trackingUrl: { type: String },
 
     /** When a courier pickup was requested. */
     pickupRequestedAt: { type: Date },
+    pickupAttemptedAt: { type: Date },
 
     /**
      * Why the shipment failed.

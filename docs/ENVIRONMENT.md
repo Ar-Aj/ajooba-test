@@ -465,3 +465,30 @@ See `scripts/readiness-check.mjs`, which runs all of this plus the
 documentation gates for a given origin, and `scripts/env-inventory-check.mjs`
 (`pnpm env:check`), which proves this document and the committed templates
 still match the schemas.
+
+### Shiprocket checkout and EmailJS
+
+Set provider values in the API host's secret settings. Shiprocket uses
+`SHIPROCKET_API_EMAIL`, `SHIPROCKET_API_PASSWORD`, `SHIPROCKET_PICKUP_LOCATION`,
+`SHIPROCKET_WEBHOOK_SECRET` and optional `SHIPROCKET_COURIER_ID`.
+`SHIPROCKET_PICKUP_PIN` enables checkout delivery checks. Use the six-digit PIN
+of the configured pickup address. Enable it after testing prepaid and COD
+coverage in staging.
+
+Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY` and
+`EMAILJS_PRIVATE_KEY` together. Set `ORDER_OPERATIONS_EMAIL` to the merchant's
+inbox. Set `EMAIL_ALLOWLIST` to team inboxes in staging, including when staging
+runs in production mode. Leave it unset in production.
+
+In EmailJS, connect the business sender and enable private-key authorization.
+Set To Email to `{{to_email}}`, Subject to `{{subject}}`, and put
+`{{message}}` in the body using a block that preserves whitespace. Leave CC
+and BCC blank. Password reset uses the existing Resend setup.
+
+Deploy the API first so the new admin and storefront have their endpoints.
+The persistent Node API runs the worker. Register the public
+`/webhooks/carrier/track` API URL in Shiprocket and configure the same webhook
+token on both sides. Check prepaid and COD amounts, booking, pickup, tracking,
+and buyer and owner test inboxes in staging. If a booking times out, verify the
+carrier dashboard before retrying. Compare ambiguous mail submissions against
+EmailJS history before sending again.

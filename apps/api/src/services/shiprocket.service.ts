@@ -467,6 +467,7 @@ export interface ShiprocketScan {
 
 /** A tracking record. */
 export interface ShiprocketTracking {
+  readonly track_url?: string;
   readonly awb?: string;
   readonly awb_assigned_date?: string;
   readonly courier_name?: string;
@@ -598,6 +599,8 @@ export async function createShiprocketOrder(payload: {
   }>;
   payment_method: 'COD' | 'Prepaid';
   sub_total: number;
+  shipping_charges?: number;
+  total_discount?: number;
   length: number;
   breadth: number;
   height: number;
@@ -697,25 +700,83 @@ export async function generateShiprocketLabel(
  * for a shipment that has no waybill.
  */
 export async function requestShiprocketPickup(shipmentId: string): Promise<unknown> {
-  return request<unknown>('POST', '/v1/external/courier/generate/pickup', {
-    shipment_id: [shipmentId],
-  });
+  const result = await request<{ pickup_status?: number }>(
+    'POST',
+    '/v1/external/courier/generate/pickup',
+    {
+      shipment_id: [shipmentId],
+    },
+  );
+  if (result?.pickup_status === 0) {
+    throw new ShiprocketApiError('Shiprocket did not schedule the pickup.', 422, null, false);
+  }
+  return result;
+}
+
+export async function generateShiprocketManifest(shipmentId: string): Promise<string> {
+  const result = await request<{ manifest_url?: string }>(
+    'POST',
+    '/v1/external/manifests/generate',
+    {
+      shipment_id: [shipmentId],
+    },
+  );
+  if (!result?.manifest_url?.startsWith('https://')) {
+    throw new ShiprocketApiError('Shiprocket did not return a manifest URL.', 502, null, true);
+  }
+  return result.manifest_url;
 }
 
 /** Track a shipment by AWB. */
 export async function trackShiprocketAwb(awbCode: string): Promise<ShiprocketTracking> {
-  const data = await request<ShiprocketTracking>(
-    'GET',
-    `/v1/external/courier/track/awb/${encodeURIComponent(awbCode)}`,
-  );
-  return data ?? {};
+  const data = await request<
+    ShiprocketTracking & {
+      tracking_data?: {
+        shipment_track?: Array<{ current_status?: string; edd?: string }>;
+        shipment_track_activities?: ShiprocketScan[];
+        track_url?: string;
+        etd?: string;
+      };
+    }
+  >('GET', '/v1/external/courier/track/awb/' + encodeURIComponent(awbCode));
+  if (!data?.tracking_data) return data ?? {};
+  const track = data.tracking_data;
+  return {
+    current_status: track.shipment_track?.[0]?.current_status,
+    etd: track.etd ?? track.shipment_track?.[0]?.edd,
+    scans: track.shipment_track_activities,
+    track_url: track.track_url,
+  };
+}
+
+/** Find a previously submitted order after an interrupted booking. */
+export async function findShiprocketBooking(reference: string) {
+  const results = await request<
+    Array<{
+      id: number | string;
+      channel_order_id: string | number;
+      shipments?: Array<{ id: string | number; awb?: string; courier?: string }>;
+    }>
+  >('GET', '/v1/external/orders', undefined, { filter_by: 'channel_order_id', filter: reference });
+  const matches = Array.isArray(results)
+    ? results.filter((order) => String(order.channel_order_id) === reference)
+    : [];
+  const match = matches.length === 1 ? matches[0] : undefined;
+  const shipment = match?.shipments?.length === 1 ? match.shipments[0] : undefined;
+  if (!match || !shipment?.id) return null;
+  return {
+    orderId: String(match.id),
+    shipmentId: String(shipment.id),
+    awbCode: shipment.awb,
+    courierName: shipment.courier,
+  };
 }
 
 /** Read a shipment's current state from the provider. */
 export async function fetchShiprocketOrder(orderId: string): Promise<ShiprocketTracking> {
   const data = await request<ShiprocketTracking>(
     'GET',
-    `/v1/external/orders/${encodeURIComponent(orderId)}`,
+    `/v1/external/orders/show/${encodeURIComponent(orderId)}`,
   );
   return data ?? {};
 }

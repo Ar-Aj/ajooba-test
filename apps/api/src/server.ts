@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { describeEnv, env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { connectToDatabase, disconnectFromDatabase } from './db/connection.js';
+import { startFulfillmentWorker } from './services/fulfillment-worker.service.js';
 import { reconcileCategoryTaxonomyAtBoot } from './services/category-bootstrap.service.js';
 
 /**
@@ -40,7 +41,9 @@ async function main(): Promise<void> {
    */
   await reconcileCategoryTaxonomyAtBoot();
 
+  const stopFulfillment = startFulfillmentWorker();
   const shutdown = (signal: string): void => {
+    stopFulfillment();
     logger.info({ signal }, 'Shutting down');
     server.close(() => {
       void disconnectFromDatabase().finally(() => {

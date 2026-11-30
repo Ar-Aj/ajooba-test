@@ -99,6 +99,9 @@ const orderSchema = new Schema(
      */
     idempotencyKey: { type: String, index: true },
 
+    confirmedAt: { type: Date },
+    confirmedBy: { type: String },
+    shipmentBooking: { type: Date },
     placedAt: { type: Date, required: true, default: Date.now },
     deliveredAt: { type: Date },
     cancelledAt: { type: Date },

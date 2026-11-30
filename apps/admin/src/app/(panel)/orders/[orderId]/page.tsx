@@ -5,7 +5,14 @@ import type { OrderAddress } from '@ajooba/contracts';
 import { HeaderFact, PageHeader, Panel } from '@/components/layout/page-header';
 import { Status, orderStatusTone, paymentStatusTone } from '@/components/ui/status';
 import { OrderStatusControl } from '@/features/orders/components/order-status-control';
-import { OpsApiError, fetchOrder } from '@/lib/ops';
+import { ShipmentControl } from '@/features/orders/components/shipment-control';
+import {
+  OpsApiError,
+  fetchAdmin,
+  fetchOrderFulfillment,
+  fetchOrder,
+  fetchOrderNotifications,
+} from '@/lib/ops';
 import { dateTime, rupees } from '@/lib/format';
 import { mediaUrl } from '@/lib/env';
 
@@ -43,6 +50,13 @@ export default async function OrderDetailPage({
 }) {
   const { orderId } = await params;
 
+  const admin = await fetchAdmin();
+  const canReadShipping = admin?.permissions.includes('shipping:read') ?? false;
+  const canWriteShipping = admin?.permissions.includes('shipping:write') ?? false;
+  const fulfillment = canReadShipping
+    ? await fetchOrderFulfillment(orderId).catch(() => null)
+    : null;
+  const notifications = await fetchOrderNotifications(orderId).catch(() => null);
   let order = null;
   let failure: string | null = null;
   let missing = false;
@@ -215,12 +229,42 @@ export default async function OrderDetailPage({
               orderId={order.id}
               current={order.status}
               orderNumber={order.orderNumber}
+              canConfirm={order.paymentMethod === 'cod' || order.paymentStatus === 'paid'}
+              carrierManaged={
+                fulfillment?.shipment?.provider === 'shiprocket' &&
+                !['cancelled', 'failed'].includes(fulfillment.shipment.status)
+              }
             />
           </Panel>
         </div>
 
         {/* ---- the facts ------------------------------------------------ */}
         <div className="space-y-6">
+          {canReadShipping && (
+            <Panel title="Fulfillment">
+              {fulfillment ? (
+                <ShipmentControl order={order} {...fulfillment} canWrite={canWriteShipping} />
+              ) : (
+                <p role="status">Shipping information is temporarily unavailable.</p>
+              )}
+            </Panel>
+          )}
+          {notifications && notifications.length > 0 && (
+            <Panel title="Order emails">
+              <ul className="space-y-2 text-sm">
+                {notifications.map((entry) => (
+                  <li key={entry.id}>
+                    <strong>{entry.event.replaceAll('-', ' ')}</strong> ·{' '}
+                    {entry.status === 'sent' ? 'Submitted' : entry.status}
+                    <p>
+                      {entry.recipient} · {dateTime(entry.createdAt)}
+                    </p>
+                    {entry.detail && <p>{entry.detail}</p>}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
           <Panel title="Deliver to" description="Exactly as the customer entered it.">
             <AddressBlock address={order.shippingAddress} phone={order.customerPhone} />
             {order.billingAddress.line1 !== order.shippingAddress.line1 ||

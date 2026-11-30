@@ -258,7 +258,7 @@ async function adminToken(email: string, password: string): Promise<string> {
 }
 
 /** A real order, placed through the real checkout. */
-async function placeCodOrder(): Promise<{
+async function placeCodOrder(quantity = 1): Promise<{
   orderId: string;
   orderNumber: string;
   token: string;
@@ -274,10 +274,7 @@ async function placeCodOrder(): Promise<{
     { stock: 10 },
   );
 
-  await api()
-    .post('/v1/cart/items')
-    .set(bearer(token))
-    .send({ variantId: variant.id, quantity: 1 });
+  await api().post('/v1/cart/items').set(bearer(token)).send({ variantId: variant.id, quantity });
 
   const key = `ship-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const response = await api()
@@ -443,7 +440,10 @@ describe('shipment creation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const response = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -451,6 +451,44 @@ describe('shipment creation', () => {
       .send({});
 
     expect(response.status).toBe(422);
+  });
+
+  it('requires confirmation before booking and records manual tracking without Shiprocket', async () => {
+    const order = await placeCodOrder();
+    const admin = await createAdmin({ role: 'admin' });
+    const token = await adminToken(admin.email, admin.password);
+    const book = () =>
+      api()
+        .post('/v1/admin/shipments/orders/' + order.orderId)
+        .set(bearer(token))
+        .send({
+          manual: {
+            courierName: 'Local courier',
+            awbCode: 'LOCAL-123',
+            trackingUrl: 'https://example.com/track/LOCAL-123',
+          },
+        });
+    expect((await book()).status).toBe(409);
+    expect(
+      (
+        await api()
+          .patch('/v1/admin/orders/' + order.orderId + '/status')
+          .set(bearer(token))
+          .send({ status: 'processing' })
+      ).status,
+    ).toBe(200);
+    expect((await book()).status).toBe(201);
+    const customerShipment = await api()
+      .get('/v1/shipments/orders/' + order.orderId + '/shipment')
+      .set(bearer(order.token));
+    expect(customerShipment.status).toBe(200);
+    const details = success<{ courierName: string; awbCode: string }>(customerShipment.body);
+    expect(details).toMatchObject({
+      courierName: 'Local courier',
+      awbCode: 'LOCAL-123',
+    });
+    expect(details).not.toHaveProperty('labelUrl');
+    expect(details).not.toHaveProperty('manifestUrl');
   });
 
   it('creates a shipment and records the provider identifiers', async () => {
@@ -461,7 +499,10 @@ describe('shipment creation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const response = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -493,15 +534,18 @@ describe('shipment creation', () => {
     expect(stored?.orderId.toString()).toBe(order.orderId);
   });
 
-  it('sends the provider a payload that matches the documented contract', async () => {
+  it('sends the provider the unit price and quantity for a multi-pair order', async () => {
     withShiprocket();
     stubShiprocket(providerHappyPath());
 
-    const order = await placeCodOrder();
+    const order = await placeCodOrder(2);
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -512,12 +556,15 @@ describe('shipment creation', () => {
     expect(create, 'the provider should have been asked to create an order').toBeDefined();
 
     const body = create!.body!;
-    expect(body.order_id).toBe(`AJ-${order.orderNumber}`);
+    expect((body.order_id as string).length).toBeLessThanOrEqual(20);
     expect(body.pickup_location).toBe('Primary Warehouse');
     expect(body.billing_pincode).toBe('302001');
     expect(body.payment_method).toBe('COD');
     expect(body.order_items).toHaveLength(1);
-    expect((body.order_items as Array<{ sku: string }>)[0]?.sku).toBeTruthy();
+    expect((body.order_items as Array<{ sku: string }>)[0]).toMatchObject({
+      units: 2,
+      selling_price: 1500,
+    });
 
     // Dimensions must exceed the documented minimum of 0.5 cm, and the
     // weight must exceed 0 kg, or the provider rejects the order.
@@ -535,7 +582,10 @@ describe('shipment creation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const first = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -573,7 +623,10 @@ describe('shipment creation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const response = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -605,7 +658,10 @@ describe('AWB, label and pickup', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -637,7 +693,10 @@ describe('AWB, label and pickup', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -659,7 +718,10 @@ describe('AWB, label and pickup', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -667,6 +729,11 @@ describe('AWB, label and pickup', () => {
       .send({});
     const shipment = success<{ id: string }>(created.body);
 
+    const label = await api()
+      .post(`/v1/admin/shipments/${shipment.id}/awb`)
+      .set(bearer(token))
+      .send({});
+    expect(label.status).toBe(200);
     const response = await api()
       .post(`/v1/admin/shipments/${shipment.id}/pickup`)
       .set(bearer(token))
@@ -698,7 +765,10 @@ async function dispatchShipment(): Promise<{ orderId: string; shipmentId: string
   const admin = await createAdmin({ role: 'admin' });
   const token = await adminToken(admin.email, admin.password);
 
-  await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+  await OrderModel.updateOne(
+    { _id: order.orderId },
+    { $set: { paymentStatus: 'paid', status: 'processing' } },
+  );
 
   const created = await api()
     .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1005,7 +1075,10 @@ describe('shipment cancellation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1045,7 +1118,10 @@ describe('shipment cancellation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1076,7 +1152,10 @@ describe('shipment cancellation', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1106,7 +1185,10 @@ describe('reading shipments', () => {
     const admin = await createAdmin({ role: 'admin' });
     const adminAuth = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     await api().post(`/v1/admin/shipments/orders/${order.orderId}`).set(bearer(adminAuth)).send({});
 
@@ -1126,7 +1208,10 @@ describe('reading shipments', () => {
     const admin = await createAdmin({ role: 'admin' });
     const adminAuth = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     await api().post(`/v1/admin/shipments/orders/${order.orderId}`).set(bearer(adminAuth)).send({});
 
@@ -1157,7 +1242,10 @@ describe('reading shipments', () => {
     const support = await createAdmin({ role: 'support' });
     const token = await adminToken(support.email, support.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const read = await api().get('/v1/admin/shipments').set(bearer(token));
     expect(read.status).toBe(200);
@@ -1177,7 +1265,10 @@ describe('reading shipments', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     await api().post(`/v1/admin/shipments/orders/${order.orderId}`).set(bearer(token)).send({});
 
@@ -1211,7 +1302,10 @@ describe('provider transport', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     await api().post(`/v1/admin/shipments/orders/${order.orderId}`).set(bearer(token)).send({});
 
@@ -1274,7 +1368,10 @@ describe('provider transport', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const response = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1321,7 +1418,10 @@ describe('documented shiprocket response shapes', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const response = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1345,7 +1445,10 @@ describe('documented shiprocket response shapes', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1388,7 +1491,10 @@ describe('documented shiprocket response shapes', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1419,7 +1525,10 @@ describe('documented shiprocket response shapes', () => {
     const admin = await createAdmin({ role: 'admin' });
     const token = await adminToken(admin.email, admin.password);
 
-    await OrderModel.updateOne({ _id: order.orderId }, { $set: { paymentStatus: 'paid' } });
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
 
     const created = await api()
       .post(`/v1/admin/shipments/orders/${order.orderId}`)
@@ -1427,6 +1536,11 @@ describe('documented shiprocket response shapes', () => {
       .send({});
     const shipment = success<{ id: string }>(created.body);
 
+    const label = await api()
+      .post(`/v1/admin/shipments/${shipment.id}/awb`)
+      .set(bearer(token))
+      .send({});
+    expect(label.status).toBe(200);
     await api().post(`/v1/admin/shipments/${shipment.id}/pickup`).set(bearer(token)).send({});
 
     const pickup = calls.find((call) => call.url.includes('/courier/generate/pickup'));

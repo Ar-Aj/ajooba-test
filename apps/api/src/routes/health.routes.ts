@@ -131,7 +131,7 @@ healthRouter.get('/', (req, res) => {
           'PATCH /v1/addresses/:addressId',
           'DELETE /v1/addresses/:addressId',
         ],
-        checkout: ['POST /v1/checkout/orders'],
+        checkout: ['GET /v1/checkout/delivery-options', 'POST /v1/checkout/orders'],
         orders: ['GET /v1/orders', 'GET /v1/orders/:orderNumber'],
         returns: ['POST /v1/returns', 'GET /v1/returns', 'GET /v1/returns/:returnId'],
         exchanges: [
@@ -202,6 +202,7 @@ healthRouter.get('/', (req, res) => {
         adminOrders: [
           'GET /v1/admin/orders',
           'GET /v1/admin/orders/:orderId',
+          'GET /v1/admin/orders/:orderId/notifications',
           'PATCH /v1/admin/orders/:orderId/status',
         ],
         adminPayments: ['GET /v1/admin/payments/:orderId'],
@@ -219,6 +220,7 @@ healthRouter.get('/', (req, res) => {
           'POST /v1/admin/shipments/orders/:orderId',
           'POST /v1/admin/shipments/:shipmentId/awb',
           'POST /v1/admin/shipments/:shipmentId/pickup',
+          'POST /v1/admin/shipments/:shipmentId/manifest',
           'POST /v1/admin/shipments/:shipmentId/cancel',
           'POST /v1/admin/shipments/:shipmentId/refresh',
         ],

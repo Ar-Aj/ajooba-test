@@ -273,6 +273,7 @@ export interface CheckoutInput {
   readonly billingAddress: OrderAddress;
   readonly couponCode?: string;
   readonly paymentMethod: 'razorpay' | 'cod';
+  readonly expectedTotal?: number;
   readonly idempotencyKey: string;
   /**
    * The lines being purchased. Only the variant and the quantity are
@@ -401,6 +402,14 @@ export async function placeOrder(input: CheckoutInput): Promise<Order> {
     }
 
     const breakdown = priceBasket(priceLines, settings, couponRule);
+    if (
+      input.expectedTotal !== undefined &&
+      Math.round(input.expectedTotal * 100) !== Math.round(breakdown.totalAmount * 100)
+    ) {
+      throw new ConflictError(
+        'Your order total changed. Refresh your cart and review the updated total.',
+      );
+    }
 
     if (input.paymentMethod === 'cod' && breakdown.totalAmount > 10_000) {
       throw new ConflictError('Cash on delivery is available for orders up to ₹10,000.');
@@ -777,6 +786,7 @@ export async function updateOrderStatus(
   orderId: string,
   nextStatus: OrderStatus,
   note?: string,
+  actorId?: string,
 ): Promise<Order> {
   if (!Types.ObjectId.isValid(orderId)) {
     throw new NotFoundError('Order');
@@ -797,7 +807,37 @@ export async function updateOrderStatus(
     throw new ConflictError(`An order in "${order.status}" cannot move to "${nextStatus}".`);
   }
 
+  if (
+    nextStatus === 'processing' &&
+    order.paymentMethod !== 'cod' &&
+    order.paymentStatus !== 'paid'
+  ) {
+    throw new ConflictError('Confirm payment before accepting this order.');
+  }
+
+  const { ShipmentModel } = await import('../models/shipment.model.js');
+  if (
+    nextStatus === 'cancelled' &&
+    (await ShipmentModel.exists({ orderId, status: { $nin: ['failed', 'cancelled'] } }))
+  ) {
+    throw new ConflictError('Cancel or reconcile the active shipment before cancelling the order.');
+  }
+  if (
+    (nextStatus === 'shipped' || nextStatus === 'completed') &&
+    (await ShipmentModel.exists({
+      orderId,
+      provider: 'shiprocket',
+      status: { $nin: ['failed', 'cancelled'] },
+    }))
+  ) {
+    throw new ConflictError('Use the Shiprocket tracking refresh to update this order.');
+  }
+
   const update: Record<string, unknown> = { status: nextStatus };
+  if (nextStatus === 'processing') {
+    update.confirmedAt = new Date();
+    if (actorId) update.confirmedBy = actorId;
+  }
   if (note) {
     update.notes = note;
   }
@@ -821,8 +861,13 @@ export async function updateOrderStatus(
     }
   }
 
-  const updated = await OrderModel.findByIdAndUpdate(
-    orderId,
+  const updated = await OrderModel.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: order.status,
+      updatedAt: order.updatedAt,
+      $or: [{ shipmentBooking: null }, { shipmentBooking: { $lte: new Date() } }],
+    },
     { $set: update },
     {
       returnDocument: 'after',
@@ -830,7 +875,18 @@ export async function updateOrderStatus(
   ).lean<OrderDoc | null>();
 
   if (!updated) {
-    throw new NotFoundError('Order');
+    const latest = await OrderModel.findById(orderId).lean<OrderDoc | null>();
+    if (latest?.status === nextStatus) return mapOrder(latest);
+    throw new ConflictError(
+      'The order changed or a shipment is being booked. Refresh and try again.',
+    );
+  }
+
+  if (nextStatus === 'shipped' || nextStatus === 'completed') {
+    await ShipmentModel.updateOne(
+      { orderId, provider: 'manual', status: { $nin: ['cancelled', 'failed', 'delivered'] } },
+      { $set: { status: nextStatus === 'shipped' ? 'shipped' : 'delivered' } },
+    );
   }
 
   // A cancelled order puts its stock back.
@@ -867,27 +923,53 @@ async function notifyOrderStatusChange(
   status: OrderStatus,
   note?: string,
 ): Promise<void> {
-  const template =
-    status === 'completed' ? 'order-delivered' : status === 'cancelled' ? 'order-cancelled' : null;
+  const templates = {
+    processing: 'order-accepted',
+    shipped: 'order-shipped',
+    completed: 'order-delivered',
+    cancelled: 'order-cancelled',
+    placed: null,
+  } as const;
+  const template = templates[status];
 
   if (!template) {
     return;
   }
 
   try {
-    const { renderOrderDelivered, renderOrderCancelled } = await import('./email-templates.js');
-    const { notifyOrderEvent } = await import('./notification.service.js');
+    const { renderOrderDelivered, renderOrderCancelled, renderOrderShipped } =
+      await import('./email-templates.js');
+    const { notifyOrderEvent, renderOrderProgress } = await import('./notification.service.js');
 
     const projected = mapOrder(order);
+    let rendered;
+    switch (template) {
+      case 'order-accepted':
+        rendered = renderOrderProgress(projected, template);
+        break;
+      case 'order-delivered':
+        rendered = renderOrderDelivered(projected);
+        break;
+      case 'order-cancelled':
+        rendered = renderOrderCancelled(projected, note);
+        break;
+      case 'order-shipped': {
+        const { getShipmentForOrder } = await import('./shipping.service.js');
+        const shipment = await getShipmentForOrder(projected.id);
+        rendered = renderOrderShipped(projected, {
+          courierName: shipment?.courierName ?? null,
+          awbCode: shipment?.awbCode ?? null,
+          trackingUrl: shipment?.trackingUrl ?? null,
+        });
+        break;
+      }
+    }
     await notifyOrderEvent({
       template,
       orderId: order._id,
       orderNumber: projected.orderNumber,
       to: projected.customerEmail,
-      rendered:
-        template === 'order-delivered'
-          ? renderOrderDelivered(projected)
-          : renderOrderCancelled(projected, note),
+      rendered,
     });
   } catch (error) {
     logger.warn(
