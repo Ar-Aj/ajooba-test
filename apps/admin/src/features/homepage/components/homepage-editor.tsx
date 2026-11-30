@@ -81,7 +81,7 @@ function blankSection(type: HomepageSectionInput['type']): HomepageSectionInput 
       return {
         ...shared,
         type: 'featured',
-        heading: "Ajooba's Mehbooba",
+        heading: 'Ajooba’s Signature Collection',
         subheading:
           'One prized design across every shade. Hover or touch the studio frame to zoom into the stitch work, slide to compare colourways side by side, or fan the 3D colour deck.',
         layout: 'spotlight',
@@ -596,10 +596,10 @@ export function HomepageEditor({
                   {draft.config.type === 'featured' ? (
                     <>
                       <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                        <strong>Ajooba&apos;s Mehbooba (Multi-Shade Buying Studio):</strong> Only
-                        products with <strong>2 or more colour variants</strong> from the database
-                        are shown below. Choose <strong>1 model</strong> to display all of its
-                        colourways interactively on the homepage.
+                        <strong>Ajooba’s Signature Collection (Multi-Shade Buying Studio):</strong>{' '}
+                        Only products with <strong>2 or more colour variants</strong> from the
+                        database are shown below. Choose <strong>1 model</strong> to display all of
+                        its colourways interactively on the homepage.
                       </p>
                       <ProductPicker
                         minColours={2}

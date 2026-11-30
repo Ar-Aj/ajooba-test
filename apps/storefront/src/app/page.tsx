@@ -38,8 +38,10 @@ function marqueeMessages(sections: ResolvedHomepageSection[]): string[] {
     } else if (section.type === 'featured' && section.heading) {
       const normalized = section.heading.trim().toLowerCase();
       messages.push(
-        normalized === 'the ajooba edit'
-          ? "Ajooba's Mehbooba · Multi-Shade Buying Studio"
+        normalized === 'the ajooba edit' ||
+          normalized === "ajooba's mehbooba" ||
+          normalized === 'ajooba’s mehbooba'
+          ? 'Ajooba’s Signature Collection · Multi-Shade Buying Studio'
           : section.heading,
       );
     }

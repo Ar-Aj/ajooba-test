@@ -14,7 +14,7 @@ import { adminPath } from '@/lib/public-path';
  * sellable variant is badged so an administrator cannot promote it without
  * knowing.
  *
- * When `minColours` is provided (e.g. `minColours={2}` for Ajooba's Mehbooba),
+ * When `minColours` is provided (e.g. `minColours={2}` for Ajooba’s Signature Collection),
  * only products with at least that many colour variants in the database are
  * listed, and `singleSelect` restricts selection to 1 displayed model.
  */

@@ -204,7 +204,7 @@ export function HomepageSectionRenderer({
       );
     }
 
-    /* --- D. Ajooba's Mehbooba — The 3D Shoe-ba Studio (Featured) -------- */
+    /* --- D. Ajooba’s Signature Collection — Interactive Studio (Featured) --- */
     case 'featured': {
       const spotlightId = config.spotlightProductId as string | null;
 
@@ -261,7 +261,7 @@ export function HomepageSectionRenderer({
           <div className="container-page">
             <Reveal>
               <SectionHeading
-                heading={section.heading || "Ajooba's Mehbooba"}
+                heading={section.heading || 'Ajooba’s Signature Collection'}
                 subheading={section.subheading || undefined}
               />
             </Reveal>

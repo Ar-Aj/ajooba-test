@@ -29,7 +29,7 @@ const ANGLE_LABELS = [
 type StageMode = 'zoom' | 'split' | 'deck';
 
 /**
- * Ajooba's Mehbooba — Multi-Colourway Interactive Buying Studio.
+ * Ajooba’s Signature Collection — Multi-Colourway Interactive Buying Studio.
  *
  * Built around the catalogue's multi-angle photography on the house's warm
  * champagne and cream ground:
@@ -228,8 +228,13 @@ export function Ajooba3DShowcase({
       });
   };
 
-  const isDefaultHeading = !heading || heading.trim().toLowerCase() === 'the ajooba edit';
-  const displayHeading = isDefaultHeading ? "Ajooba's Mehbooba" : heading;
+  const normalizedHeading = heading?.trim().toLowerCase() ?? '';
+  const isDefaultHeading =
+    !heading ||
+    normalizedHeading === 'the ajooba edit' ||
+    normalizedHeading === "ajooba's mehbooba" ||
+    normalizedHeading === 'ajooba’s mehbooba';
+  const displayHeading = isDefaultHeading ? 'Ajooba’s Signature Collection' : heading;
   const displaySubheading =
     !subheading || subheading.trim().toLowerCase() === 'hand-finished, built to last.'
       ? 'One prized design across every shade. Hover or touch the studio frame to zoom into the stitch work, slide to compare colourways side by side, or fan the 3D colour deck.'
