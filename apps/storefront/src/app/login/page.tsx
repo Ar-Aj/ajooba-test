@@ -16,7 +16,7 @@ export default function LoginPage() {
         <header className="mb-8 text-center">
           <h1 className="font-display text-3xl">Sign in</h1>
           <p className="mt-2 text-sm text-ink-500">
-            Welcome back. Use your email and password to access your orders and wishlist.
+            Welcome back. Sign in to see your orders, wishlist and saved addresses.
           </p>
         </header>
         <div className="rounded-2xl border border-ink-200 bg-white p-6">
@@ -29,13 +29,6 @@ export default function LoginPage() {
             Forgot your password?
           </Link>
         </p>
-        <div className="mt-6 rounded-xl border border-gold-300 bg-gold-50 px-4 py-3 text-xs text-ink-700">
-          <p className="font-medium text-ink-900">One account, everywhere</p>
-          <p className="mt-1 leading-relaxed">
-            Sign in once and your orders, wishlist and saved addresses follow you to any device. We
-            keep the details to ourselves — no advertising trackers, nothing sold on.
-          </p>
-        </div>
       </div>
     </div>
   );

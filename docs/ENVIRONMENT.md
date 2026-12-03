@@ -117,11 +117,25 @@ separately, so it cannot drift from the origin the API actually serves:
 <API_PUBLIC_URL>/v1/auth/oauth/facebook/callback
 ```
 
-Register exactly those two URIs in the respective consoles. A mismatch is the
-provider's error, not ours: the exchange fails before any account is touched.
-The storefront's `GET /v1/auth/providers` answer is the source of truth for
-which buttons exist, so no storefront variable is needed to enable social
-sign-in.
+For Ajooba's production Google client, open Google Auth Platform in Google
+Cloud. Set the app name to Ajooba Footwear, add `ajoobafootwear.in` as an
+authorized domain, and select External under Audience. Add your Google
+account as a test user while the app is in Testing. Create an OAuth client
+with type Web application and this exact authorized redirect URI:
+
+```
+https://api.ajoobafootwear.in/v1/auth/oauth/google/callback
+```
+
+This server-side flow uses `openid email profile` and requires only the
+client ID and client secret. Set both on the API host and restart the API.
+Publish the Google app under Audience when ready for customers.
+
+Deploy the storefront and API changes together. The storefront uses the API's
+advertised public URL to start OAuth so the API can read its browser state
+cookie on the callback. The Google button appears on both forms when the API
+reports the credential pair as configured. Register a separate OAuth client
+or an additional exact redirect URI for each testing environment.
 
 ---
 

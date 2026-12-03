@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { nextPathSchema } from '@ajooba/contracts';
 import { useSearchParams } from 'next/navigation';
 import { Input, Field } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
@@ -65,7 +66,7 @@ export function AuthForm({ mode }: AuthFormProps) {
    * straight to a navigation.
    */
   const rawNext = params.get('next') ?? '';
-  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/account';
+  const next = nextPathSchema.safeParse(rawNext).data ?? '/account';
 
   /*
    * The API's OAuth callback reports failures as a short, stable code rather
@@ -77,13 +78,11 @@ export function AuthForm({ mode }: AuthFormProps) {
     if (!code) return;
 
     const messages: Record<string, string> = {
-      oauth_cancelled:
-        'Sign-in was cancelled. Nothing changed — you can try again or use your email.',
+      oauth_cancelled: 'Try again or continue with your email.',
       oauth_expired: 'That sign-in took too long, so it expired. Please try again.',
       oauth_incomplete:
         'The provider did not send us enough to finish signing in. Please try again.',
-      oauth_failed:
-        'We could not complete that sign-in. Try again, or use your email and password — they always work.',
+      oauth_failed: 'Try again or continue with your email.',
     };
 
     toast({
@@ -347,6 +346,7 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      {mode !== 'forgot' && <SocialSignIn screen={mode} next={next} />}
       {mode === 'register' ? (
         <Field label="Full name" htmlFor="auth-name" error={errors.name}>
           <Input
@@ -551,16 +551,6 @@ export function AuthForm({ mode }: AuthFormProps) {
           </>
         )}
       </p>
-
-      {/*
-        Social sign-in sits *below* the email form, not above it.
-
-        The email form is the one that always works, and it is the one that keeps
-        an existing customer's order history attached without a round trip to a
-        provider. Putting a provider button first would make the reliable path
-        look like the fallback.
-      */}
-      {mode !== 'forgot' ? <SocialSignIn next={next} /> : null}
     </form>
   );
 }

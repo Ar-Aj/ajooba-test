@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import {
   changePasswordRequestSchema,
@@ -112,8 +113,30 @@ function clientContext(req: Parameters<typeof getRequestId>[0]): {
  * button that cannot work.
  */
 authRouter.get('/providers', (req, res) => {
-  sendSuccess(res, { providers: availableProviders() }, getRequestId(req));
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccess(
+    res,
+    { providers: availableProviders(), startBaseUrl: env.API_PUBLIC_URL },
+    getRequestId(req),
+  );
 });
+
+function oauthCookie(provider: OAuthProvider) {
+  const callback = new URL(redirectUriFor(provider, env.API_PUBLIC_URL));
+  return {
+    name: 'ajooba_oauth_' + provider,
+    options: {
+      httpOnly: true,
+      sameSite: 'lax' as const,
+      secure: callback.protocol === 'https:',
+      path: callback.pathname,
+    },
+  };
+}
+
+function stateDigest(state: string): string {
+  return createHash('sha256').update(state).digest('hex');
+}
 
 /**
  * Begin a social sign-in.
@@ -130,7 +153,7 @@ authRouter.get('/oauth/:provider/start', authLimiter, async (req, res, next) => 
       throw new NotFoundError('Sign-in provider');
     }
     if (!adapter.configured()) {
-      throw new ProviderNotConfiguredError(provider as OAuthProvider);
+      throw new ProviderNotConfiguredError(adapter.id);
     }
 
     /*
@@ -141,9 +164,13 @@ authRouter.get('/oauth/:provider/start', authLimiter, async (req, res, next) => 
     const nextParsed = nextPathSchema.safeParse(req.query.next);
     const next = nextParsed.success ? nextParsed.data : '/account';
 
-    const state = await issueOAuthState({ provider, next });
-    const redirectUri = redirectUriFor(provider as OAuthProvider, env.API_PUBLIC_URL);
+    const screen = req.query.screen === 'register' ? 'register' : 'login';
+    const state = await issueOAuthState({ provider, next, screen });
+    const redirectUri = redirectUriFor(adapter.id, env.API_PUBLIC_URL);
+    const cookie = oauthCookie(adapter.id);
 
+    res.setHeader('Cache-Control', 'no-store');
+    res.cookie(cookie.name, stateDigest(state), { ...cookie.options, maxAge: 300_000 });
     res.redirect(302, adapter.authorizeUrl(state, redirectUri));
   } catch (error) {
     next(error);
@@ -161,6 +188,14 @@ authRouter.get('/oauth/:provider/start', authLimiter, async (req, res, next) => 
 authRouter.get('/oauth/:provider/callback', authLimiter, async (req, res, _next) => {
   const provider = String(req.params.provider ?? '');
   const storefront = env.STOREFRONT_PUBLIC_URL.replace(/\/+$/, '');
+  res.setHeader('Cache-Control', 'no-store');
+  let screen: 'login' | 'register' = 'login';
+  let returnPath = '/account';
+  function redirectWithError(error: string) {
+    const query = new URLSearchParams({ error });
+    if (returnPath !== '/account') query.set('next', returnPath);
+    res.redirect(302, `${storefront}/${screen}?${query.toString()}`);
+  }
 
   try {
     const adapter = getAdapter(provider);
@@ -168,37 +203,39 @@ authRouter.get('/oauth/:provider/callback', authLimiter, async (req, res, _next)
       throw new NotFoundError('Sign-in provider');
     }
 
-    /*
-     * A shopper who pressed "Cancel" on the consent screen arrives here with
-     * `error=access_denied` and no code. That is a decision, not a fault, and it
-     * deserves to be treated as one.
-     */
-    if (typeof req.query.error === 'string') {
-      res.redirect(302, `${storefront}/login?error=oauth_cancelled`);
-      return;
-    }
-
-    const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
-
-    if (!code || !state) {
-      res.redirect(302, `${storefront}/login?error=oauth_incomplete`);
-      return;
+    const cookie = oauthCookie(adapter.id);
+    const prefix = cookie.name + '=';
+    const browserDigest = req
+      .header('cookie')
+      ?.split(';')
+      .map((entry) => entry.trim())
+      .find((entry) => entry.startsWith(prefix))
+      ?.slice(prefix.length);
+    const sameBrowser = state && browserDigest === stateDigest(state);
+    const verifiedState = sameBrowser ? await verifyOAuthState(state, provider) : null;
+    if (sameBrowser) res.clearCookie(cookie.name, cookie.options);
+    if (verifiedState) {
+      screen = verifiedState.screen;
+      returnPath = verifiedState.next;
     }
 
-    const verifiedState = await verifyOAuthState(state, provider);
+    if (typeof req.query.error === 'string') {
+      redirectWithError(req.query.error === 'access_denied' ? 'oauth_cancelled' : 'oauth_failed');
+      return;
+    }
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    if (!code || !state) {
+      redirectWithError('oauth_incomplete');
+      return;
+    }
     if (!verifiedState) {
-      /*
-       * The state is signed and short-lived, so a failure here means the link was
-       * crafted, replayed, or left open for longer than five minutes. The shopper
-       * is sent back to start again with a message that says so plainly.
-       */
-      res.redirect(302, `${storefront}/login?error=oauth_expired`);
+      redirectWithError('oauth_expired');
       return;
     }
 
     const completion = await completeOAuthSignIn({
-      provider: provider as OAuthProvider,
+      provider: adapter.id,
       code,
       apiPublicUrl: env.API_PUBLIC_URL,
       context: clientContext(req),
@@ -227,7 +264,7 @@ authRouter.get('/oauth/:provider/callback', authLimiter, async (req, res, _next)
      * already left, and there is nothing on screen to go back to.
      */
     req.log.warn({ err: error, provider }, 'Social sign-in failed');
-    res.redirect(302, `${storefront}/login?error=oauth_failed`);
+    redirectWithError('oauth_failed');
   }
 });
 

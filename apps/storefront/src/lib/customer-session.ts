@@ -1,5 +1,6 @@
 'use client';
 
+import { nextPathSchema, type OAuthProvider, type OAuthProvidersResponse } from '@ajooba/contracts';
 import { readJSON, remove, writeJSON } from './safe-storage';
 
 /**
@@ -330,30 +331,33 @@ export async function signIn(email: string, password: string): Promise<CustomerS
  * to Google or Facebook, so a plain navigation is the only thing that can
  * follow it. That is why the buttons are anchors rather than fetches.
  */
-export function oauthStartUrl(provider: 'google' | 'facebook', next?: string): string {
-  const base = `${apiBase()}/v1/auth/oauth/${provider}/start`;
-  if (!next) return base;
-  return `${base}?next=${encodeURIComponent(next)}`;
+export function oauthStartUrl(
+  provider: OAuthProvider,
+  screen: 'login' | 'register',
+  next: string,
+  startBaseUrl = apiBase(),
+): string {
+  const query = new URLSearchParams({ screen, next });
+  return `${startBaseUrl.replace(/\/+$/, '')}/v1/auth/oauth/${provider}/start?${query}`;
 }
 
 /** Which providers this deployment can complete a sign-in for. */
-export async function fetchOAuthProviders(): Promise<Array<{ id: string; label: string }>> {
+export async function fetchOAuthProviders(): Promise<OAuthProvidersResponse> {
   try {
     const response = await fetch(`${apiBase()}/v1/auth/providers`, {
       headers: { accept: 'application/json' },
+      cache: 'no-store',
     });
-    if (!response.ok) return [];
-    const body = (await response.json()) as Envelope<{
-      providers: Array<{ id: string; label: string }>;
-    }>;
-    return body.data?.providers ?? [];
+    if (!response.ok) return { providers: [] };
+    const body = (await response.json()) as Envelope<OAuthProvidersResponse>;
+    return body.data ?? { providers: [] };
   } catch {
     /*
      * A storefront that cannot reach the API renders no social buttons at all.
      * That is the correct degradation: the email form still works, and a button
      * that leads nowhere is worse than an absent one.
      */
-    return [];
+    return { providers: [] };
   }
 }
 
@@ -397,7 +401,7 @@ export async function acceptOAuthSession(hash: string): Promise<{
    * there, but it is re-checked here anyway: this is the value handed to a
    * router, and a relative-path check costs one line.
    */
-  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/account';
+  const next = nextPathSchema.safeParse(rawNext).data ?? '/account';
 
   const response = await fetch(`${apiBase()}/v1/auth/me`, {
     headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },

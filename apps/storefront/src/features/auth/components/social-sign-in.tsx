@@ -1,92 +1,51 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { oauthStartUrl } from '@/lib/customer-session';
+import type { OAuthProvider, OAuthProvidersResponse } from '@ajooba/contracts';
+import { fetchOAuthProviders, oauthStartUrl } from '@/lib/customer-session';
 
-/**
- * "Continue with Google / Facebook".
- *
- * ## Only the doors that open
- *
- * The list comes from the API, which knows which OAuth clients are configured.
- * A deployment with no credentials renders nothing here rather than two buttons
- * that land on a 503 — a door drawn on a wall is worse than no door.
- *
- * ## Why these are plain links
- *
- * The start endpoint answers with a redirect to the provider, so the only thing
- * that can follow it is a full navigation. A `<button onClick={fetch}>` would
- * receive a 302 body it cannot use. An anchor also means middle-click, open in
- * new tab and keyboard activation all work for free.
- *
- * ## Why the marks are drawn, not fetched
- *
- * A brand's logo is theirs. These are the two marks every sign-in surface uses,
- * drawn inline at a size that matches the text beside them: no image request on
- * a page whose whole job is to load fast, and no third-party request from a page
- * that handles credentials.
- */
-
-interface Provider {
-  readonly id: string;
-  readonly label: string;
-}
-
-export function SocialSignIn({ next }: { next?: string }) {
-  const [providers, setProviders] = useState<Provider[]>([]);
-  const [mounted, setMounted] = useState(false);
+export function SocialSignIn({ next, screen }: { next: string; screen: 'login' | 'register' }) {
+  const [config, setConfig] = useState<OAuthProvidersResponse | null>(null);
 
   useEffect(() => {
-    setMounted(true);
-    let cancelled = false;
-
-    void (async () => {
-      const { fetchOAuthProviders } = await import('@/lib/customer-session');
-      const list = await fetchOAuthProviders();
-      if (!cancelled) setProviders(list);
-    })();
-
+    let active = true;
+    void fetchOAuthProviders().then((result) => {
+      if (active) setConfig(result);
+    });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, []);
 
-  /*
-   * Render the divider only once we know whether there is anything to divide
-   * from. A rule with nothing under it reads as a missing component.
-   */
-  if (!mounted || providers.length === 0) return null;
+  if (!config?.providers.length) return null;
 
   return (
-    <div className="mt-6">
-      <div className="flex items-center gap-4">
-        <span className="h-px flex-1 bg-border" />
-        <span className="step-xs text-ink-400">or</span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
-
-      <ul className="mt-5 space-y-2.5">
-        {providers.map((provider) => (
-          <li key={provider.id}>
-            <a
-              href={oauthStartUrl(provider.id as 'google' | 'facebook', next)}
-              className="btn-press flex h-12 w-full items-center justify-center gap-3 border border-border bg-cream-50 text-[0.9375rem] font-medium text-ink-900 hover:border-ink-900 hover:bg-white"
-            >
-              <ProviderMark provider={provider.id} />
-              Continue with {provider.label}
-            </a>
-          </li>
+    <div className="space-y-4">
+      <div className="space-y-2.5">
+        {config.providers.map((provider) => (
+          <a
+            key={provider.id}
+            href={oauthStartUrl(provider.id, screen, next, config.startBaseUrl)}
+            className="btn-press flex min-h-11 w-full items-center justify-center gap-3 rounded-lg border border-ink-300 bg-white px-4 py-2.5 text-sm font-medium text-ink-900 hover:bg-cream-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+          >
+            <ProviderMark provider={provider.id} />
+            Continue with {provider.label}
+          </a>
         ))}
-      </ul>
+      </div>
+      <div className="flex items-center gap-3 text-xs text-ink-500">
+        <span className="h-px flex-1 bg-border" aria-hidden="true" />
+        or use email
+        <span className="h-px flex-1 bg-border" aria-hidden="true" />
+      </div>
     </div>
   );
 }
 
-/** The two marks, at 18px so they sit level with 15px text. */
-function ProviderMark({ provider }: { provider: string }) {
+function ProviderMark({ provider }: { provider: OAuthProvider }) {
   if (provider === 'google') {
     return (
-      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <svg width="20" height="20" className="shrink-0" viewBox="0 0 48 48" aria-hidden="true">
         <path
           fill="#4285F4"
           d="M45.1 24.5c0-1.6-.14-3.1-.4-4.5H24v8.5h11.8c-.5 2.7-2 5-4.4 6.6v5.5h7.1c4.2-3.9 6.6-9.6 6.6-16.1Z"
@@ -109,7 +68,7 @@ function ProviderMark({ provider }: { provider: string }) {
 
   if (provider === 'facebook') {
     return (
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <svg width="20" height="20" className="shrink-0" viewBox="0 0 24 24" aria-hidden="true">
         <path
           fill="#1877F2"
           d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7v-3.5h3.1V9.4c0-3.1 1.8-4.8 4.6-4.8 1.3 0 2.7.23 2.7.23v3h-1.6c-1.5 0-2 .95-2 1.9v2.3h3.5l-.55 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"

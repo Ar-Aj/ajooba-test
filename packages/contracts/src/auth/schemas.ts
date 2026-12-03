@@ -151,7 +151,11 @@ export const nextPathSchema = z
   .trim()
   .max(512)
   .refine(
-    (value) => value.startsWith('/') && !value.startsWith('//') && !value.includes('\\'),
+    (value) =>
+      value.startsWith('/') &&
+      !value.startsWith('//') &&
+      !value.includes('\\') &&
+      Array.from(value).every((character) => character.charCodeAt(0) >= 32),
     'Must be a relative path on this site',
   );
 
@@ -167,6 +171,7 @@ export interface OAuthProviderStatus {
 
 export interface OAuthProvidersResponse {
   readonly providers: readonly OAuthProviderStatus[];
+  readonly startBaseUrl?: string;
 }
 
 /* -------------------------------------------------------------------------- */

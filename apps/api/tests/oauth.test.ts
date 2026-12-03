@@ -93,6 +93,13 @@ function stubProvider(profile: Record<string, unknown>): void {
   );
 }
 
+function oauthCookieFrom(value: unknown): string {
+  if (!Array.isArray(value) || typeof value[0] !== 'string') {
+    throw new Error('Missing OAuth state cookie');
+  }
+  return value[0].split(';')[0]!;
+}
+
 /** Pull `state` out of the start URL's redirect. */
 function stateFrom(location: string): string {
   const url = new URL(location);
@@ -176,6 +183,7 @@ describe('GET /v1/auth/oauth/:provider/start', () => {
 
     const callback = await api()
       .get(`/v1/auth/oauth/google/callback?code=abc&state=${encodeURIComponent(state)}`)
+      .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
       .expect(302);
 
     const location = callback.headers.location as string;
@@ -205,6 +213,35 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
     expect(await UserModel.countDocuments()).toBe(0);
   });
 
+  it('refuses a genuine state without the browser cookie', async () => {
+    withProviders({});
+
+    const start = await api().get('/v1/auth/oauth/google/start').expect(302);
+    const state = stateFrom(start.headers.location as string);
+
+    const callback = await api()
+      .get(`/v1/auth/oauth/google/callback?code=abc&state=${encodeURIComponent(state)}`)
+      .expect(302);
+
+    expect(callback.headers.location).toContain('/login?error=oauth_expired');
+    expect(await UserModel.countDocuments()).toBe(0);
+  });
+
+  it('returns cancelled registration to the same screen and checkout destination', async () => {
+    withProviders({});
+
+    const start = await api()
+      .get('/v1/auth/oauth/google/start?screen=register&next=%2Fcheckout')
+      .expect(302);
+    const state = stateFrom(start.headers.location as string);
+    const callback = await api()
+      .get(`/v1/auth/oauth/google/callback?error=access_denied&state=${encodeURIComponent(state)}`)
+      .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
+      .expect(302);
+
+    expect(callback.headers.location).toContain('/register?error=oauth_cancelled&next=%2Fcheckout');
+  });
+
   it('refuses a Google state replayed at the Facebook callback', async () => {
     withProviders({});
 
@@ -213,6 +250,7 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
 
     const callback = await api()
       .get(`/v1/auth/oauth/facebook/callback?code=abc&state=${encodeURIComponent(state)}`)
+      .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
       .expect(302);
 
     expect(callback.headers.location).toContain('/login?error=oauth_expired');
@@ -244,6 +282,7 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
 
     const callback = await api()
       .get(`/v1/auth/oauth/google/callback?code=abc&state=${encodeURIComponent(state)}`)
+      .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
       .expect(302);
 
     const location = callback.headers.location as string;
@@ -282,6 +321,7 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
       .get(
         `/v1/auth/oauth/google/callback?code=a&state=${encodeURIComponent(stateFrom(startOne.headers.location as string))}`,
       )
+      .set('Cookie', oauthCookieFrom(startOne.headers['set-cookie']))
       .expect(302);
 
     /*
@@ -300,6 +340,7 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
       .get(
         `/v1/auth/oauth/google/callback?code=b&state=${encodeURIComponent(stateFrom(startTwo.headers.location as string))}`,
       )
+      .set('Cookie', oauthCookieFrom(startTwo.headers['set-cookie']))
       .expect(302);
 
     expect(second.headers.location as string).toContain('created=0');
@@ -333,6 +374,7 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
       .get(
         `/v1/auth/oauth/facebook/callback?code=abc&state=${encodeURIComponent(stateFrom(start.headers.location as string))}`,
       )
+      .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
       .expect(302);
 
     expect(callback.headers.location).toContain('/login?error=oauth_failed');
@@ -342,39 +384,48 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
     expect(customer!.firstName).toBe('Existing');
   });
 
-  it('links a verified Google address into an existing password account', async () => {
-    withProviders({});
-    await UserModel.create({
-      email: 'verified@example.test',
-      phone: '+919876543210',
-      passwordHash: '$2b$12$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvabcdefghijkl',
-      firstName: 'Riya',
-      lastName: 'Kapoor',
-    });
+  it.each([
+    ['Shopper@gmail.com', undefined, true],
+    ['shopper@example.test', 'example.test', true],
+    ['shopper@example.test', undefined, false],
+  ])(
+    'links an existing account by Google email %s with hosted domain %s when allowed: %s',
+    async (email, hostedDomain, shouldLink) => {
+      withProviders({});
+      await UserModel.create({
+        email: email.toLowerCase(),
+        phone: '+919876543210',
+        passwordHash: '$2b$12$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvabcdefghijkl',
+        firstName: 'Riya',
+        lastName: 'Kapoor',
+      });
 
-    stubProvider({
-      sub: 'google-sub-verified',
-      email: 'verified@example.test',
-      email_verified: true,
-      given_name: 'Riya',
-    });
+      stubProvider({
+        sub: 'google-sub-verified',
+        email,
+        email_verified: true,
+        hd: hostedDomain,
+        given_name: 'Riya',
+      });
 
-    const start = await api().get('/v1/auth/oauth/google/start').expect(302);
-    const callback = await api()
-      .get(
-        `/v1/auth/oauth/google/callback?code=abc&state=${encodeURIComponent(stateFrom(start.headers.location as string))}`,
-      )
-      .expect(302);
+      const start = await api().get('/v1/auth/oauth/google/start').expect(302);
+      const callback = await api()
+        .get(
+          `/v1/auth/oauth/google/callback?code=abc&state=${encodeURIComponent(stateFrom(start.headers.location as string))}`,
+        )
+        .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
+        .expect(302);
 
-    expect(callback.headers.location as string).toContain('created=0');
+      expect(callback.headers.location).toContain(shouldLink ? 'created=0' : 'error=oauth_failed');
 
-    const customer = await UserModel.findOne({ email: 'verified@example.test' }).lean();
-    expect(customer!.oauthAccounts).toHaveLength(1);
-    // The existing identity is preserved, not overwritten by the provider's.
-    expect(customer!.firstName).toBe('Riya');
-    expect(customer!.lastName).toBe('Kapoor');
-    expect(await UserModel.countDocuments()).toBe(1);
-  });
+      const customer = await UserModel.findOne({ email: email.toLowerCase() }).lean();
+      expect(customer!.oauthAccounts).toHaveLength(shouldLink ? 1 : 0);
+      // The existing identity is preserved, not overwritten by the provider's.
+      expect(customer!.firstName).toBe('Riya');
+      expect(customer!.lastName).toBe('Kapoor');
+      expect(await UserModel.countDocuments()).toBe(1);
+    },
+  );
 
   it('refuses a provider account that shares no email address', async () => {
     withProviders({});
@@ -385,6 +436,7 @@ describe('GET /v1/auth/oauth/:provider/callback', () => {
       .get(
         `/v1/auth/oauth/google/callback?code=abc&state=${encodeURIComponent(stateFrom(start.headers.location as string))}`,
       )
+      .set('Cookie', oauthCookieFrom(start.headers['set-cookie']))
       .expect(302);
 
     expect(callback.headers.location).toContain('/login?error=oauth_failed');

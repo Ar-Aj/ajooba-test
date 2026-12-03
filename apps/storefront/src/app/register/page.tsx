@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { AuthForm } from '@/features/auth/components/auth-form';
 
@@ -25,12 +24,6 @@ export default function RegisterPage() {
             <AuthForm mode="register" />
           </Suspense>
         </div>
-        <p className="mt-4 text-center text-sm">
-          Already a customer?{' '}
-          <Link href="/login" className="font-medium text-ink-900 underline">
-            Sign in
-          </Link>
-        </p>
       </div>
     </div>
   );

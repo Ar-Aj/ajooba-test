@@ -5,6 +5,7 @@ import { UnauthorizedError } from '../core/errors.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_TOKEN_TTL_SECONDS,
+  nextPathSchema,
   type AdminPermission,
   type AdminRole,
   type AuthenticatedPrincipal,
@@ -171,6 +172,7 @@ export interface OAuthStateClaims {
   readonly provider: string;
   /** Where the shopper goes afterwards. Already validated as a relative path. */
   readonly next: string;
+  readonly screen: 'login' | 'register';
 }
 
 /**
@@ -188,7 +190,12 @@ export interface OAuthStateClaims {
  * rewritten in flight — which is what stops this from becoming an open redirect.
  */
 export async function issueOAuthState(claims: OAuthStateClaims): Promise<string> {
-  return new SignJWT({ provider: claims.provider, next: claims.next, type: 'oauth_state' })
+  return new SignJWT({
+    provider: claims.provider,
+    next: claims.next,
+    screen: claims.screen,
+    type: 'oauth_state',
+  })
     .setProtectedHeader({ alg: ALG, typ: 'JWT' })
     .setIssuer(env.JWT_ISSUER)
     .setAudience('ajooba-oauth')
@@ -225,10 +232,11 @@ export async function verifyOAuthState(
     return null;
   }
 
+  const next = nextPathSchema.safeParse(payload.next);
   return {
     provider: expectedProvider,
-    next:
-      typeof payload.next === 'string' && payload.next.startsWith('/') ? payload.next : '/account',
+    screen: payload.screen === 'register' ? 'register' : 'login',
+    next: next.success ? next.data : '/account',
   };
 }
 

@@ -30,14 +30,8 @@ import { issueCustomerSession, mapCustomer } from './auth.service.js';
  * is not in the `Referer`, and is stripped from the address bar by the receiving
  * page immediately.
  *
- * ## Why an unverified-email collision is refused rather than merged
- *
- * If a shopper signs in with Google using an address that already has a
- * password account, the two are linked **only when Google says the address is
- * verified**. Otherwise anybody who can create an account at a provider for
- * someone else's address could take over the existing customer. When the
- * provider does not vouch for the address, the sign-in is refused with a message
- * that tells the shopper to sign in with their password instead.
+ * A provider profile can link to an existing customer by email only when
+ * the provider is authoritative for that address.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -70,11 +64,7 @@ export class ProviderNotConfiguredError extends AppError {
 interface ProviderProfile {
   readonly providerId: string;
   readonly email: string;
-  /**
-   * Whether the provider vouches for the address. Only a verified address may
-   * be linked to an existing password account.
-   */
-  readonly emailVerified: boolean;
+  readonly canLinkByEmail: boolean;
   readonly firstName: string;
   readonly lastName: string;
 }
@@ -169,10 +159,16 @@ const google: ProviderAdapter = {
       );
     }
 
+    const providerId = str(profile.sub);
+    if (!providerId || profile.email_verified !== true) {
+      throw new AppError('VALIDATION_FAILED', 'Google did not return a verified identity.', 422);
+    }
+
     return {
-      providerId: str(profile.sub),
+      providerId,
       email,
-      emailVerified: profile.email_verified === true,
+      // Google is authoritative for Gmail and verified Google Workspace addresses.
+      canLinkByEmail: email.endsWith('@gmail.com') || Boolean(str(profile.hd)),
       firstName: str(profile.given_name) || email.split('@')[0] || 'Friend',
       lastName: str(profile.family_name),
     };
@@ -238,13 +234,7 @@ const facebook: ProviderAdapter = {
     return {
       providerId: str(profile.id),
       email,
-      /*
-       * Facebook does not return an `email_verified` flag. An address that
-       * Facebook hands back through the `email` permission is not vouched for in
-       * the sense Google's flag means, so it is treated as unverified — which
-       * means it cannot be silently linked to an existing password account.
-       */
-      emailVerified: false,
+      canLinkByEmail: false,
       firstName: str(profile.first_name) || email.split('@')[0] || 'Friend',
       lastName: str(profile.last_name),
     };
@@ -302,16 +292,12 @@ export async function resolveCustomerFromProfile(
   }
 
   const byEmail = await UserModel.findOne({ email: profile.email })
-    .select('_id passwordHash')
-    .lean<{ _id: Types.ObjectId; passwordHash: string } | null>();
+    .select('_id')
+    .lean<{ _id: Types.ObjectId } | null>();
 
   if (byEmail) {
-    if (!profile.emailVerified && byEmail.passwordHash) {
-      throw new AppError(
-        'CONFLICT',
-        `${provider === 'google' ? 'Google' : 'Facebook'} has not verified that address, and it already has an Ajooba account. Sign in with your password instead — it is the same account.`,
-        409,
-      );
+    if (!profile.canLinkByEmail) {
+      throw new AppError('CONFLICT', 'Use your existing sign-in method for this email.', 409);
     }
 
     await UserModel.updateOne(
