@@ -570,4 +570,24 @@ describe('variant ids', () => {
     expect(Types.ObjectId.isValid(new Types.ObjectId().toString())).toBe(true);
     expect(Types.ObjectId.isValid('not-an-id')).toBe(false);
   });
+
+  it('falls back to the parent product code when a variant lacks productCode during checkout', async () => {
+    await setStoreSettings();
+    const customer = await createCustomer();
+    const token = await customerToken(customer.email, customer.password);
+    const { product, variant } = await createProductWithVariant({}, { stock: 5 });
+
+    const { VariantModel } = await import('../src/models/variant.model.js');
+    await VariantModel.updateOne({ _id: variant.id }, { $unset: { productCode: 1 } });
+
+    await addToCart(token, variant.id, 1);
+    const response = await checkout(token, 'missing-product-code-01');
+    expect(response.status).toBe(201);
+
+    const { StockMovementModel } = await import('../src/models/stock-movement.model.js');
+    const movement = await StockMovementModel.findOne({ variantId: variant.id }).lean<{
+      productCode: string;
+    }>();
+    expect(movement?.productCode).toBe(product.code);
+  });
 });

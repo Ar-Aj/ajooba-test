@@ -419,10 +419,11 @@ export async function placeOrder(input: CheckoutInput): Promise<Order> {
     // moment of purchase and never change afterwards.
     const productIds = reserved.map((entry) => entry.variant.productId);
     const productDocs = await ProductModel.find({ _id: { $in: productIds } })
-      .select('title images')
+      .select('code title images')
       .lean<
         Array<{
           _id: Types.ObjectId;
+          code: string;
           title: string;
           images?: Array<{ url: string; colour?: string }>;
         }>
@@ -530,23 +531,26 @@ export async function placeOrder(input: CheckoutInput): Promise<Order> {
     }
 
     // --- Step 5: settle ---------------------------------------------------
-    await Promise.all(reserved.map((entry) => commitStock(entry.variant._id, entry.quantity)));
-
     await StockMovementModel.insertMany(
-      reserved.map((entry) => ({
-        variantId: entry.variant._id,
-        sku: entry.variant.sku,
-        productCode: entry.variant.productCode,
-        delta: -entry.quantity,
-        stockBefore: entry.stockBefore,
-        stockAfter: entry.stockBefore - entry.quantity,
-        reason: 'sale' as const,
-        note: `Order ${created.orderNumber}`,
-        actorId: null,
-        actorLabel: 'system',
-        orderId: created._id,
-      })),
+      reserved.map((entry) => {
+        const parentProduct = productsById.get(entry.variant.productId.toString());
+        return {
+          variantId: entry.variant._id,
+          sku: entry.variant.sku,
+          productCode: entry.variant.productCode || parentProduct?.code || entry.variant.sku,
+          delta: -entry.quantity,
+          stockBefore: entry.stockBefore,
+          stockAfter: entry.stockBefore - entry.quantity,
+          reason: 'sale' as const,
+          note: `Order ${created.orderNumber}`,
+          actorId: null,
+          actorLabel: 'system',
+          orderId: created._id,
+        };
+      }),
     );
+
+    await Promise.all(reserved.map((entry) => commitStock(entry.variant._id, entry.quantity)));
 
     await refreshProductInStock(productIds);
 
