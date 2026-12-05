@@ -91,6 +91,7 @@ export function computeShippingFee(
   settings: Pick<StoreSettings, 'shippingFee' | 'freeShippingThreshold'>,
   subtotalAfterDiscount: number,
   itemCount: number,
+  shippingFeeOverride?: number,
 ): number {
   if (itemCount === 0) {
     return 0;
@@ -100,6 +101,9 @@ export function computeShippingFee(
     subtotalAfterDiscount >= settings.freeShippingThreshold
   ) {
     return 0;
+  }
+  if (shippingFeeOverride !== undefined) {
+    return Math.max(0, Math.round(shippingFeeOverride));
   }
   return Math.max(0, settings.shippingFee);
 }
@@ -134,6 +138,7 @@ export function priceBasket(
     'shippingFee' | 'freeShippingThreshold' | 'taxRateBps' | 'taxInclusive'
   >,
   coupon: DiscountRule | null,
+  shippingFeeOverride?: number,
 ): PriceBreakdown {
   let subtotal = 0;
   let itemCount = 0;
@@ -146,7 +151,12 @@ export function priceBasket(
   const discountAmount = coupon ? computeDiscount(coupon, subtotal) : 0;
   const discountedSubtotal = subtotal - discountAmount;
 
-  const shippingFee = computeShippingFee(settings, discountedSubtotal, itemCount);
+  const shippingFee = computeShippingFee(
+    settings,
+    discountedSubtotal,
+    itemCount,
+    shippingFeeOverride,
+  );
 
   /*
    * Tax-inclusive and tax-exclusive are genuinely different calculations:

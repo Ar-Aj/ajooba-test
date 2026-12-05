@@ -422,6 +422,8 @@ export interface DeliveryOptions {
   readonly cod: boolean;
   readonly estimatedDays: number | null;
   readonly shippingFee: number;
+  readonly prepaidShippingFee?: number;
+  readonly codShippingFee?: number;
 }
 
 export interface CustomerShipment {

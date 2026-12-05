@@ -87,4 +87,79 @@ describe('checkout delivery', () => {
       statusCode: 503,
     });
   });
+
+  it('uses live Shiprocket prepaid and COD courier rates instead of flat store shipping', async () => {
+    vi.mocked(checkServiceability).mockImplementation(async ({ cod }) =>
+      cod
+        ? [
+            {
+              courier_company_id: 43,
+              courier_name: 'Delhivery Surface',
+              rate: 259.72,
+              estimated_delivery_days: 5,
+            },
+            {
+              courier_company_id: 10,
+              courier_name: 'Delhivery Air',
+              rate: 331.72,
+              estimated_delivery_days: 4,
+              recommended: true,
+            },
+          ]
+        : [
+            {
+              courier_company_id: 43,
+              courier_name: 'Delhivery Surface',
+              rate: 207.72,
+              estimated_delivery_days: 5,
+            },
+            {
+              courier_company_id: 10,
+              courier_name: 'Delhivery Air',
+              rate: 279.72,
+              estimated_delivery_days: 4,
+              recommended: true,
+            },
+          ],
+    );
+
+    await expect(deliveryOptions('285223', cart)).resolves.toEqual({
+      checked: true,
+      prepaid: true,
+      cod: true,
+      estimatedDays: 4,
+      shippingFee: 280,
+      prepaidShippingFee: 280,
+      codShippingFee: 332,
+    });
+
+    await expect(deliveryOptions('285223', cart, 'cod')).resolves.toEqual({
+      checked: true,
+      prepaid: false,
+      cod: true,
+      estimatedDays: 4,
+      shippingFee: 332,
+      codShippingFee: 332,
+    });
+  });
+
+  it('falls back to the lowest available Shiprocket rate when no courier is marked recommended', async () => {
+    vi.mocked(checkServiceability).mockImplementation(async ({ cod }) =>
+      cod
+        ? []
+        : [
+            { courier_name: 'Blue Dart Air', rate: 519.48, estimated_delivery_days: 3 },
+            { courier_name: 'Amazon Surface', rate: 263.72, estimated_delivery_days: 7 },
+          ],
+    );
+
+    await expect(deliveryOptions('171001', cart, 'razorpay')).resolves.toEqual({
+      checked: true,
+      prepaid: true,
+      cod: false,
+      estimatedDays: 7,
+      shippingFee: 264,
+      prepaidShippingFee: 264,
+    });
+  });
 });

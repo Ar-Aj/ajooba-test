@@ -274,6 +274,7 @@ export interface CheckoutInput {
   readonly couponCode?: string;
   readonly paymentMethod: 'razorpay' | 'cod';
   readonly expectedTotal?: number;
+  readonly shippingFee?: number;
   readonly idempotencyKey: string;
   /**
    * The lines being purchased. Only the variant and the quantity are
@@ -401,7 +402,7 @@ export async function placeOrder(input: CheckoutInput): Promise<Order> {
       couponCode = resolved.coupon.code;
     }
 
-    const breakdown = priceBasket(priceLines, settings, couponRule);
+    const breakdown = priceBasket(priceLines, settings, couponRule, input.shippingFee);
     if (
       input.expectedTotal !== undefined &&
       Math.round(input.expectedTotal * 100) !== Math.round(breakdown.totalAmount * 100)

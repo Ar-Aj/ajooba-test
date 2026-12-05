@@ -421,10 +421,12 @@ export interface ShiprocketServiceableCourier {
   readonly courier_name: string;
   readonly rate?: number;
   readonly freight_charge?: number;
+  readonly cod_charges?: number;
   readonly delivery_days?: number | null;
   readonly estimated_delivery_days?: number | null;
   readonly pickup_date?: string | null;
   readonly drop_off_date?: string | null;
+  readonly recommended?: boolean;
 }
 
 /** The response to creating an adhoc order. */
@@ -542,6 +544,8 @@ export async function checkServiceability(input: {
     available_courier_companies?: ShiprocketServiceableCourier[];
     /** Retained because one documented response variant uses this key. */
     courier_serviceability?: ShiprocketServiceableCourier[];
+    recommended_courier_company_id?: number | null;
+    shiprocket_recommended_courier_id?: number | null;
   }>('GET', '/v1/external/courier/serviceability', undefined, {
     pickup_postcode: input.pickupPostcode,
     delivery_postcode: input.deliveryPostcode,
@@ -555,7 +559,14 @@ export async function checkServiceability(input: {
     ...(input.declaredValue === undefined ? {} : { declared_value: input.declaredValue }),
   });
 
-  return data?.available_courier_companies ?? data?.courier_serviceability ?? [];
+  const couriers = data?.available_courier_companies ?? data?.courier_serviceability ?? [];
+  const recommendedId =
+    data?.recommended_courier_company_id ?? data?.shiprocket_recommended_courier_id ?? null;
+  if (!recommendedId) return couriers;
+  return couriers.map((courier) => {
+    const id = courier.courier_company_id ?? courier.courier_id;
+    return id === recommendedId ? { ...courier, recommended: true } : courier;
+  });
 }
 
 /**

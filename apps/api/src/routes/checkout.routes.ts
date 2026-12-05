@@ -261,6 +261,7 @@ checkoutRouter.post(
         billingAddress,
         ...(couponCode ? { couponCode } : {}),
         paymentMethod: body.paymentMethod,
+        ...(delivery.checked ? { shippingFee: delivery.shippingFee } : {}),
         ...(body.expectedTotal === undefined ? {} : { expectedTotal: body.expectedTotal }),
         idempotencyKey,
         lines: cart.items.map((item) => ({

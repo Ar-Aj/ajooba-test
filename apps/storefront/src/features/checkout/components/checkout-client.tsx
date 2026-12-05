@@ -202,13 +202,31 @@ export function CheckoutClient() {
     [localCart, serverCart],
   );
 
+  const activeShippingFee = useMemo(() => {
+    if (!serverCart) return 0;
+    if (!delivery) return serverCart.shippingFee;
+    if (step === 'payment' && paymentMethod === 'cod' && delivery.codShippingFee !== undefined) {
+      return delivery.codShippingFee;
+    }
+    if (
+      delivery.prepaidShippingFee !== undefined &&
+      (step !== 'payment' || paymentMethod === 'razorpay')
+    ) {
+      return delivery.prepaidShippingFee;
+    }
+    return delivery.shippingFee;
+  }, [delivery, paymentMethod, serverCart, step]);
+
   const liveTotals = serverCart
     ? {
         subtotal: serverCart.subtotal,
         discount: serverCart.discountAmount,
-        shipping: serverCart.shippingFee,
+        shipping: activeShippingFee,
         tax: serverCart.taxAmount,
-        total: serverCart.totalAmount,
+        total: Math.max(
+          0,
+          serverCart.subtotal - serverCart.discountAmount + serverCart.taxAmount + activeShippingFee,
+        ),
       }
     : null;
 
@@ -594,7 +612,8 @@ export function CheckoutClient() {
     setPending(true);
     setPaymentError(undefined);
     try {
-      if (paymentMethod === 'cod' && serverCart.totalAmount > COD_MAX_AMOUNT) {
+      const expectedTotal = liveTotals?.total ?? serverCart.totalAmount;
+      if (paymentMethod === 'cod' && expectedTotal > COD_MAX_AMOUNT) {
         throw new Error(
           'Cash on delivery is available on orders up to ₹10,000. Pay online instead.',
         );
@@ -622,7 +641,7 @@ export function CheckoutClient() {
         headers: { 'Idempotency-Key': idempotencyKey.current.value },
         body: JSON.stringify({
           paymentMethod,
-          expectedTotal: serverCart.totalAmount,
+          expectedTotal,
           ...(shippingAddressId
             ? { shippingAddressId }
             : {
@@ -864,7 +883,7 @@ export function CheckoutClient() {
       title: 'Delivery',
       summary:
         done.includes('delivery') && delivery
-          ? 'Standard delivery · ' + (delivery.shippingFee ? rupees(delivery.shippingFee) : 'Free')
+          ? 'Standard delivery · ' + (activeShippingFee ? rupees(activeShippingFee) : 'Free')
           : undefined,
       content: (
         <div className="space-y-4">
@@ -893,6 +912,16 @@ export function CheckoutClient() {
                 <strong>Standard delivery</strong>
                 <span>{delivery.shippingFee ? rupees(delivery.shippingFee) : 'Free'}</span>
               </div>
+              {delivery.prepaid &&
+                delivery.cod &&
+                delivery.prepaidShippingFee !== undefined &&
+                delivery.codShippingFee !== undefined &&
+                delivery.codShippingFee !== delivery.prepaidShippingFee && (
+                  <p className="step-sm mt-1 text-ink-600">
+                    Online delivery: {rupees(delivery.prepaidShippingFee)} · Cash on delivery:{' '}
+                    {rupees(delivery.codShippingFee)}
+                  </p>
+                )}
               {delivery.estimatedDays && (
                 <p className="step-sm mt-1 text-ink-600">
                   Estimated transit up to {delivery.estimatedDays} days after dispatch.
@@ -959,7 +988,11 @@ export function CheckoutClient() {
                   ? 'Unavailable above ₹10,000. Pay online instead.'
                   : !codAvailable
                     ? 'Unavailable for this delivery address.'
-                    : 'Pay the courier when your order arrives · available up to ₹10,000'
+                    : delivery?.codShippingFee !== undefined &&
+                        delivery?.prepaidShippingFee !== undefined &&
+                        delivery.codShippingFee !== delivery.prepaidShippingFee
+                      ? `Pay the courier when your order arrives · COD delivery fee ${rupees(delivery.codShippingFee)} · up to ₹10,000`
+                      : 'Pay the courier when your order arrives · available up to ₹10,000'
               }
             />
           ) : null}
@@ -1031,8 +1064,8 @@ export function CheckoutClient() {
                 : pendingOrder
                   ? 'Retry payment'
                   : paymentMethod === 'razorpay'
-                    ? `Pay securely · ${rupees(serverCart?.totalAmount ?? 0)}`
-                    : `Place COD order · ${rupees(serverCart?.totalAmount ?? 0)}`}
+                    ? `Pay securely · ${rupees(liveTotals?.total ?? serverCart?.totalAmount ?? 0)}`
+                    : `Place COD order · ${rupees(liveTotals?.total ?? serverCart?.totalAmount ?? 0)}`}
             </Button>
           </div>
         </div>
