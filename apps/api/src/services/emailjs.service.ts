@@ -1,13 +1,18 @@
-import { env } from '../config/env.js';
+import { env, readProviderSetting } from '../config/env.js';
 import type { RenderedEmail } from './email-templates.js';
 
+function emailJsConfig() {
+  return {
+    serviceId: readProviderSetting('EMAILJS_SERVICE_ID') ?? env.EMAILJS_SERVICE_ID,
+    templateId: readProviderSetting('EMAILJS_TEMPLATE_ID') ?? env.EMAILJS_TEMPLATE_ID,
+    publicKey: readProviderSetting('EMAILJS_PUBLIC_KEY') ?? env.EMAILJS_PUBLIC_KEY,
+    privateKey: readProviderSetting('EMAILJS_PRIVATE_KEY') ?? env.EMAILJS_PRIVATE_KEY,
+  };
+}
+
 export function isEmailJsConfigured(): boolean {
-  return Boolean(
-    env.EMAILJS_SERVICE_ID &&
-    env.EMAILJS_TEMPLATE_ID &&
-    env.EMAILJS_PUBLIC_KEY &&
-    env.EMAILJS_PRIVATE_KEY,
-  );
+  const config = emailJsConfig();
+  return Boolean(config.serviceId && config.templateId && config.publicKey && config.privateKey);
 }
 
 export class EmailJsError extends Error {
@@ -20,16 +25,17 @@ export class EmailJsError extends Error {
 }
 
 export async function sendEmailJs(to: string, message: RenderedEmail): Promise<void> {
+  const config = emailJsConfig();
   let response: Response;
   try {
     response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        service_id: env.EMAILJS_SERVICE_ID,
-        template_id: env.EMAILJS_TEMPLATE_ID,
-        user_id: env.EMAILJS_PUBLIC_KEY,
-        accessToken: env.EMAILJS_PRIVATE_KEY,
+        service_id: config.serviceId,
+        template_id: config.templateId,
+        user_id: config.publicKey,
+        accessToken: config.privateKey,
         template_params: { to_email: to, subject: message.subject, message: message.text },
       }),
       signal: AbortSignal.timeout(12_000),

@@ -468,6 +468,14 @@ export async function signUp(input: {
   return session.user;
 }
 
+/** Return a field-level error if a password fails the API strength policy. */
+export function passwordPolicyError(password: string): string | undefined {
+  if (password.length < 10) return 'Use at least 10 characters.';
+  if (!/[A-Za-z]/.test(password)) return 'Include at least one letter.';
+  if (!/[0-9]/.test(password)) return 'Include at least one number.';
+  return undefined;
+}
+
 /**
  * Ask for a password reset link.
  *
@@ -475,7 +483,20 @@ export async function signUp(input: {
  * this function does not attempt to distinguish the two — that is the point.
  */
 export async function requestPasswordReset(email: string): Promise<void> {
-  await post<{ sent: boolean }>('/v1/auth/password-reset/request', { email });
+  await post<{ accepted: boolean }>('/v1/auth/password-reset/request', { email });
+}
+
+/** Exchange an emailed reset token for a single-use reset grant. */
+export async function verifyPasswordResetToken(token: string): Promise<{ grantToken: string }> {
+  return post<{ grantToken: string }>('/v1/auth/password-reset/verify', { token });
+}
+
+/** Complete a password reset using a verified reset grant. */
+export async function completePasswordReset(input: {
+  grantToken: string;
+  newPassword: string;
+}): Promise<void> {
+  await post<{ changed: boolean }>('/v1/auth/password-reset/complete', input);
 }
 
 /** Sign out locally. The refresh token is revoked by the caller if it can be. */

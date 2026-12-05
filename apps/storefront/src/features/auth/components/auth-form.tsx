@@ -11,6 +11,7 @@ import { accountStore } from '@/lib/account-store';
 import { optionalPhone } from '@/lib/format';
 import {
   CustomerAuthError,
+  passwordPolicyError,
   requestPasswordReset,
   sendPhoneOtp,
   signIn,
@@ -119,12 +120,9 @@ export function AuthForm({ mode }: AuthFormProps) {
       } else if (otpVerifiedPhone !== `+91${digits}` || !phoneVerificationToken) {
         out.phone = 'Please verify your mobile number with the 6-digit OTP first.';
       }
-      if (password.length < 10) {
-        out.password = 'Use at least 10 characters.';
-      } else if (!/[A-Za-z]/.test(password)) {
-        out.password = 'Include at least one letter.';
-      } else if (!/[0-9]/.test(password)) {
-        out.password = 'Include at least one number.';
+      const passwordError = passwordPolicyError(password);
+      if (passwordError) {
+        out.password = passwordError;
       }
     } else if (mode === 'login' && password.length === 0) {
       out.password = 'Enter your password.';
@@ -257,7 +255,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         toast({
           title: 'Check your inbox',
           description:
-            'If that address has an account, a reset link is on its way. It expires in one hour.',
+            'If that address has an account, a reset link is on its way. It expires in 30 minutes.',
           tone: 'success',
         });
         return;

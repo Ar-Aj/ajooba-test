@@ -57,8 +57,8 @@ type OrderEvent =
   | 'order-delivered'
   | 'order-cancelled';
 
-function commerceProvider(template: string): EmailProvider {
-  return template !== 'password-reset' && isEmailJsConfigured() ? 'emailjs' : 'resend';
+function selectProvider(): EmailProvider {
+  return isEmailJsConfigured() ? 'emailjs' : 'resend';
 }
 
 function configured(provider: EmailProvider): boolean {
@@ -110,7 +110,7 @@ async function enqueue(input: {
       returnId: input.returnId,
       returnNumber: input.returnNumber,
       status: 'queued',
-      provider: commerceProvider(input.template),
+      provider: selectProvider(),
       correlationId: input.correlationId,
     });
 
@@ -213,7 +213,7 @@ async function enqueueAndMaybeSend(input: {
    */
   const key = input.idempotencyKey.trim().slice(0, 256);
 
-  const provider = commerceProvider(input.template);
+  const provider = selectProvider();
   if (!configured(provider)) {
     return markSkipped({
       template: input.template,
@@ -249,7 +249,10 @@ async function enqueueAndMaybeSend(input: {
     return recorded;
   }
 
-  if (!trySend || provider === 'emailjs') {
+  // Commerce and return emails batch through the rate-limited fulfillment
+  // worker so checkout never waits on EmailJS and stays within 1 req/s.
+  // Password resets carry an unpersisted single-use link, so they send inline.
+  if (!trySend || (provider === 'emailjs' && input.template !== 'password-reset')) {
     return recorded;
   }
 
@@ -257,6 +260,7 @@ async function enqueueAndMaybeSend(input: {
     template: input.template,
     to: input.to,
     rendered: input.rendered,
+    provider,
   });
 
   return {
@@ -359,7 +363,9 @@ async function attemptDelivery(
           status: 'failed',
           detail: detail.slice(0, 300),
           ...(input.provider === 'emailjs'
-            ? error instanceof EmailJsError && error.retryable
+            ? input.template !== 'password-reset' &&
+              error instanceof EmailJsError &&
+              error.retryable
               ? {
                   nextAttemptAt: new Date(
                     Date.now() + 30_000 * 2 ** Math.max(0, (attempts?.attempts ?? 1) - 1),

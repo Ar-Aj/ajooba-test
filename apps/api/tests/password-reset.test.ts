@@ -42,7 +42,16 @@ const SAVED_ENV: Record<string, string | undefined> = {};
  * afterwards.
  */
 function withEmail(overrides: Record<string, string | undefined> = {}): void {
-  for (const key of ['RESEND_API_KEY', 'RESEND_FROM_EMAIL', 'RESEND_REPLY_TO', 'EMAIL_ALLOWLIST']) {
+  for (const key of [
+    'RESEND_API_KEY',
+    'RESEND_FROM_EMAIL',
+    'RESEND_REPLY_TO',
+    'EMAIL_ALLOWLIST',
+    'EMAILJS_SERVICE_ID',
+    'EMAILJS_TEMPLATE_ID',
+    'EMAILJS_PUBLIC_KEY',
+    'EMAILJS_PRIVATE_KEY',
+  ]) {
     if (!(key in SAVED_ENV)) {
       SAVED_ENV[key] = process.env[key];
     }
@@ -463,6 +472,78 @@ describe('password reset email outbox', () => {
     const rows = await EmailLogModel.find({ template: 'password-reset' }).lean();
     expect(rows).toHaveLength(1);
     expect(rows[0]!.status).toBe('skipped');
+  });
+
+  it('delivers a password-reset email immediately via EmailJS when EmailJS is configured', async () => {
+    withEmail({
+      RESEND_API_KEY: undefined,
+      RESEND_FROM_EMAIL: undefined,
+      EMAILJS_SERVICE_ID: 'service_reset',
+      EMAILJS_TEMPLATE_ID: 'template_reset',
+      EMAILJS_PUBLIC_KEY: 'pub_reset',
+      EMAILJS_PRIVATE_KEY: 'priv_reset',
+    });
+    const mock = stubFetch({ status: 200 });
+
+    await createCustomer({ email: RECIPIENT });
+    const response = await api().post('/v1/auth/password-reset/request').send({ email: RECIPIENT });
+    expect(response.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+
+    const [url, init] = mock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.emailjs.com/api/v1.0/email/send');
+    const payload = JSON.parse(init.body as string) as {
+      service_id: string;
+      template_id: string;
+      user_id: string;
+      accessToken: string;
+      template_params: { to_email: string; subject: string; message: string };
+    };
+    expect(payload.service_id).toBe('service_reset');
+    expect(payload.template_id).toBe('template_reset');
+    expect(payload.template_params.to_email).toBe(RECIPIENT);
+    expect(payload.template_params.subject).toContain('Reset');
+
+    const match = /reset-password\?token=([A-Za-z0-9_-]+)/.exec(payload.template_params.message);
+    expect(match).not.toBeNull();
+
+    const rows = await EmailLogModel.find({ template: 'password-reset' }).lean();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.status).toBe('sent');
+    expect(rows[0]!.provider).toBe('emailjs');
+
+    const grantToken = await verifyToken(match![1]!);
+    const complete = await api()
+      .post('/v1/auth/password-reset/complete')
+      .send({ grantToken, newPassword: 'EmailJsRecovered123' });
+    expect(complete.status).toBe(200);
+    await signIn(RECIPIENT, 'EmailJsRecovered123');
+  });
+
+  it('does not schedule background retries when EmailJS password-reset fails', async () => {
+    withEmail({
+      RESEND_API_KEY: undefined,
+      RESEND_FROM_EMAIL: undefined,
+      EMAILJS_SERVICE_ID: 'service_reset',
+      EMAILJS_TEMPLATE_ID: 'template_reset',
+      EMAILJS_PUBLIC_KEY: 'pub_reset',
+      EMAILJS_PRIVATE_KEY: 'priv_reset',
+    });
+    const mock = stubFetch({}, 429);
+
+    await createCustomer({ email: RECIPIENT });
+    const response = await api().post('/v1/auth/password-reset/request').send({ email: RECIPIENT });
+    expect(response.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+
+    const row = (await EmailLogModel.find({ template: 'password-reset' }).lean())[0]!;
+    expect(row.status).toBe('failed');
+    expect(row.provider).toBe('emailjs');
+
+    const { dispatchPending } = await import('../src/services/notification.service.js');
+    const retryResult = await dispatchPending(10, 'emailjs');
+    expect(retryResult.attempted).toBe(0);
+    expect(mock).toHaveBeenCalledTimes(1);
   });
 });
 
