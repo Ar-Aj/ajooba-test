@@ -17,7 +17,7 @@ const storeSettingsSchema = new Schema(
     key: { type: String, required: true, unique: true, default: 'default', index: true },
 
     storeName: { type: String, required: true, default: 'Ajooba Footwear' },
-    supportEmail: { type: String, required: true, default: 'support@ajooba.in' },
+    supportEmail: { type: String, required: true, default: 'info@ajoobafootwear.in' },
     supportPhone: { type: String, required: true, default: '+919876543210' },
 
     currency: { type: String, required: true, default: 'INR' },

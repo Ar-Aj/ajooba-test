@@ -20,7 +20,7 @@ import { StoreSettingsModel } from '../models/store-settings.model.js';
  */
 export const DEFAULT_STORE_SETTINGS: Omit<StoreSettings, 'updatedAt'> = Object.freeze({
   storeName: 'Ajooba Footwear',
-  supportEmail: 'support@ajooba.in',
+  supportEmail: 'info@ajoobafootwear.in',
   supportPhone: '+919876543210',
   currency: 'INR',
   shippingFee: 99,
