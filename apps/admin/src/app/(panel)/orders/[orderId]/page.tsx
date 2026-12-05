@@ -224,7 +224,10 @@ export default async function OrderDetailPage({
             </dl>
           </Panel>
 
-          <Panel title="Status" description="Only the moves the API will accept are offered.">
+          <Panel
+            title="Status"
+            description="Stage-by-stage order progress and final cancellation control."
+          >
             <OrderStatusControl
               orderId={order.id}
               current={order.status}
@@ -236,12 +239,12 @@ export default async function OrderDetailPage({
               }
             />
           </Panel>
-        </div>
 
-        {/* ---- the facts ------------------------------------------------ */}
-        <div className="space-y-6">
           {canReadShipping && (
-            <Panel title="Fulfillment">
+            <Panel
+              title="Shiprocket & fulfillment"
+              description="Book and advance the Shiprocket delivery stages for this specific order."
+            >
               {fulfillment ? (
                 <ShipmentControl order={order} {...fulfillment} canWrite={canWriteShipping} />
               ) : (
@@ -249,6 +252,10 @@ export default async function OrderDetailPage({
               )}
             </Panel>
           )}
+        </div>
+
+        {/* ---- the facts ------------------------------------------------ */}
+        <div className="space-y-6">
           {notifications && notifications.length > 0 && (
             <Panel title="Order emails">
               <ul className="space-y-2 text-sm">

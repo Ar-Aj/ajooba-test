@@ -2,34 +2,50 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Ban, Check } from 'lucide-react';
 import type { OrderStatus } from '@ajooba/contracts';
-import { ORDER_TRANSITIONS, TRANSITION_COPY } from '@/lib/order-lifecycle';
+import {
+  TRANSITION_COPY,
+  buildOrderPipelineState,
+  type OrderPipelineStageView,
+} from '@/lib/order-lifecycle';
 import { cn } from '@/lib/format';
 import { adminPath } from '@/lib/public-path';
 
+function stageCardStyle(stage: OrderPipelineStageView): string {
+  switch (stage.visualState) {
+    case 'current':
+      return 'border-rose-500 bg-rose-50';
+    case 'done':
+      return 'border-border-strong bg-panel-50';
+    case 'next':
+      return 'border-brass-400 bg-brass-50/70';
+    case 'halted':
+      return 'border-border bg-panel-100/70 opacity-75';
+    default:
+      return 'border-border bg-panel-50/60';
+  }
+}
+
+function stageBadgeStyle(stage: OrderPipelineStageView): string {
+  switch (stage.visualState) {
+    case 'current':
+      return 'bg-rose-500 text-ink-950';
+    case 'done':
+      return 'bg-navy-900 text-white';
+    case 'next':
+      return 'border border-brass-500 bg-white text-brass-800';
+    default:
+      return 'border border-border-strong bg-white text-ink-500';
+  }
+}
+
 /**
- * The status control on an order.
+ * The order status stage-line pipeline.
  *
- * ## Why a dialog and not `window.confirm`
- *
- * These transitions are not undoable: cancelling an order returns stock to the
- * catalogue and emails the customer, and "mark delivered" is the end of the
- * line. A browser `confirm()` is unstyled, unbranded, cannot ask for a reason,
- * and is blocked entirely by some managed browsers — so it is used only where a
- * mistake is cheap. Here, a mistake is expensive, so the panel asks properly:
- * the destination, what it will do, and an optional note stored in the audit log.
- *
- * ## Only legal moves are offered
- *
- * `ORDER_TRANSITIONS` mirrors the API's table. If the two ever disagree the API
- * wins and its message is shown verbatim; the panel never claims a move it did
- * not make.
- *
- * ## Fetch, then refresh
- *
- * The call goes to `/api/admin/orders/:id/status`, a route handler that attaches
- * the httpOnly session cookie. The token never reaches this component, which is
- * why this is a plain `fetch` and not a token-carrying client.
+ * Shows all forward lifecycle stages (`Placed → Processing → Shipped → Delivered`)
+ * with where the order currently sits, the final step marker, and `Cancel order`
+ * separated at the end — while letting the API remain the final authority.
  */
 export function OrderStatusControl({
   orderId,
@@ -50,11 +66,7 @@ export function OrderStatusControl({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const destinations = ORDER_TRANSITIONS[current].filter(
-    (status) =>
-      (status !== 'processing' || canConfirm) &&
-      (!carrierManaged || !['shipped', 'completed', 'cancelled'].includes(status)),
-  );
+  const pipeline = buildOrderPipelineState(current, { canConfirm, carrierManaged });
 
   async function submit() {
     if (!pending) return;
@@ -83,8 +95,6 @@ export function OrderStatusControl({
 
       setPending(null);
       setNote('');
-      // Re-render the server component so every figure on the page reflects the
-      // new state, rather than only the badge this component knows about.
       router.refresh();
     } catch {
       setError('Could not reach the admin API. The order has not been changed.');
@@ -93,34 +103,162 @@ export function OrderStatusControl({
     }
   }
 
-  if (destinations.length === 0) {
-    return (
-      <p className="step-sm text-ink-500">
-        This order is <span className="font-medium text-ink-800">{current}</span> and cannot move
-        again. The lifecycle ends here.
-      </p>
-    );
-  }
-
   return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        {destinations.map((destination) => {
-          const copy = TRANSITION_COPY[destination];
+    <div className="space-y-4">
+      {pipeline.isCancelled ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 border border-claret-600/30 bg-claret-50 px-3 py-2 text-sm text-claret-800"
+        >
+          <Ban className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>This order is cancelled and its stock has been returned to the catalogue.</span>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {pipeline.stages.map((stage, index) => {
+          const isLastForward = index === pipeline.stages.length - 1;
           return (
-            <button
-              key={destination}
-              type="button"
-              onClick={() => {
-                setPending(destination);
-                setError(null);
-              }}
-              className={cn('btn btn-sm', copy.destructive ? 'btn-danger' : 'btn-secondary')}
-            >
-              {copy.label}
-            </button>
+            <div key={stage.status} className="relative flex flex-col">
+              <div
+                className={cn(
+                  'flex flex-1 flex-col justify-between border p-3 transition-colors',
+                  stageCardStyle(stage),
+                )}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                        stageBadgeStyle(stage),
+                      )}
+                    >
+                      {stage.visualState === 'done' ||
+                      (stage.visualState === 'current' && stage.isFinal) ? (
+                        <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      ) : (
+                        stage.stepNumber
+                      )}
+                    </span>
+
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {stage.visualState === 'current' ? (
+                        <span className="border border-rose-500/40 bg-white px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-rose-800">
+                          Current
+                        </span>
+                      ) : null}
+                      {stage.isFinal ? (
+                        <span className="border border-ink-300 bg-white px-1.5 py-0.5 text-[0.6875rem] font-medium uppercase tracking-wide text-ink-600">
+                          Final step
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <p className="mt-2.5 text-sm font-semibold text-ink-900">{stage.title}</p>
+                  <p className="mt-0.5 text-xs leading-snug text-ink-500">{stage.description}</p>
+                </div>
+
+                <div className="mt-3">
+                  {stage.actionStatus && stage.actionLabel ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPending(stage.actionStatus);
+                        setError(null);
+                      }}
+                      className={cn(
+                        'btn btn-sm w-full',
+                        stage.actionStatus === 'processing' ? 'btn-primary' : 'btn-secondary',
+                      )}
+                    >
+                      {stage.actionLabel}
+                    </button>
+                  ) : stage.blockedReason ? (
+                    <p className="text-xs font-medium text-ink-600">{stage.blockedReason}</p>
+                  ) : stage.visualState === 'done' ? (
+                    <p className="text-xs font-medium text-ink-500">Completed</p>
+                  ) : stage.visualState === 'current' && !stage.isFinal ? (
+                    <p className="text-xs font-medium text-rose-800">Here right now</p>
+                  ) : stage.visualState === 'current' && stage.isFinal ? (
+                    <p className="text-xs font-medium text-rose-800">Order complete</p>
+                  ) : (
+                    <p className="text-xs text-ink-400">Waiting</p>
+                  )}
+                </div>
+              </div>
+
+              {!isLastForward ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none hidden xl:block xl:absolute xl:-right-3 xl:top-1/2 xl:h-px xl:w-3 xl:-translate-y-1/2 xl:bg-border-strong"
+                />
+              ) : null}
+            </div>
           );
         })}
+
+        {/* Terminal cancellation option separated at the end of the line */}
+        <div
+          className={cn(
+            'flex flex-col justify-between border p-3',
+            pipeline.isCancelled
+              ? 'border-claret-600 bg-claret-50'
+              : 'border-dashed border-border-strong bg-panel-100/50',
+          )}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={cn(
+                  'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                  pipeline.isCancelled
+                    ? 'bg-claret-600 text-white'
+                    : 'border border-claret-600/40 bg-white text-claret-700',
+                )}
+              >
+                <Ban className="h-3.5 w-3.5" strokeWidth={2} />
+              </span>
+              <span className="text-[0.6875rem] font-medium uppercase tracking-wide text-ink-500">
+                End option
+              </span>
+            </div>
+            <p className="mt-2.5 text-sm font-semibold text-ink-900">Cancel order</p>
+            <p className="mt-0.5 text-xs leading-snug text-ink-500">
+              Stops fulfilment &amp; returns stock
+            </p>
+          </div>
+
+          <div className="mt-3">
+            {pipeline.isCancelled ? (
+              <p className="text-xs font-semibold text-claret-700">Cancelled</p>
+            ) : pipeline.isCompleted ? (
+              <p className="text-xs text-ink-400">Delivered — locked</p>
+            ) : pipeline.cancel.visible ? (
+              <div>
+                <button
+                  type="button"
+                  disabled={!pipeline.cancel.enabled}
+                  onClick={() => {
+                    setPending('cancelled');
+                    setError(null);
+                  }}
+                  className="btn btn-sm btn-danger w-full"
+                >
+                  Cancel order
+                </button>
+                {pipeline.cancel.blockedReason ? (
+                  <p className="mt-1.5 text-[0.6875rem] leading-tight text-ink-600">
+                    {pipeline.cancel.blockedReason}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-xs text-ink-400">Unavailable</p>
+            )}
+          </div>
+        </div>
       </div>
 
       {pending ? (
