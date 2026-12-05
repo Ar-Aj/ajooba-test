@@ -1,6 +1,7 @@
 'use client';
 
 import { nextPathSchema, type OAuthProvider, type OAuthProvidersResponse } from '@ajooba/contracts';
+import { accountStore } from './account-store';
 import { readJSON, remove, writeJSON } from './safe-storage';
 
 /**
@@ -110,11 +111,21 @@ export const customerSession = {
       expiresAt: Date.now() + input.expiresIn * 1000,
       user: input.user,
     });
+    const fullName =
+      [input.user.firstName, input.user.lastName].filter(Boolean).join(' ').trim() ||
+      input.user.email;
+    accountStore.write({
+      fullName,
+      email: input.user.email,
+      ...(input.user.phone ? { phone: input.user.phone } : {}),
+      joinedAt: accountStore.read()?.joinedAt || new Date().toISOString(),
+    });
     notify();
   },
 
   clear(): void {
     remove(KEY);
+    accountStore.signOut();
     notify();
   },
 
@@ -194,19 +205,34 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return payload.data;
 }
 
-/** Rotate an expired access token once for all requests in this browser tab. */
-async function refreshCustomerAccessToken(): Promise<string | null> {
-  const session = customerSession.read();
-  if (!session) return null;
+async function runWithRefreshLock<T>(action: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('ajooba-customer-refresh', action);
+  }
+  return action();
+}
+
+/** Rotate an expired access token once across tabs/components without losing valid sessions on outages. */
+export async function refreshCustomerAccessToken(): Promise<string | null> {
+  const initialSession = customerSession.read();
+  if (!initialSession) return null;
   if (refreshInFlight) return refreshInFlight;
 
-  refreshInFlight = (async () => {
+  refreshInFlight = runWithRefreshLock(async () => {
+    const latest = customerSession.read();
+    if (!latest) return null;
+    // Another tab or caller already rotated this refresh token while we waited.
+    if (latest.refreshToken !== initialSession.refreshToken) {
+      const freshToken = customerSession.accessToken();
+      if (freshToken) return freshToken;
+    }
+
     let response: Response;
     try {
       response = await fetch(`${apiBase()}/v1/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ refreshToken: session.refreshToken }),
+        body: JSON.stringify({ refreshToken: latest.refreshToken }),
         cache: 'no-store',
       });
     } catch {
@@ -221,19 +247,43 @@ async function refreshCustomerAccessToken(): Promise<string | null> {
       tokens: { accessToken: string; refreshToken: string; expiresIn: number };
     }>;
 
-    if (!response.ok || !payload.ok || !payload.data || payload.data.kind !== 'customer') {
+    if (response.status === 401 || response.status === 403) {
       customerSession.clear();
       return null;
     }
 
-    customerSession.save({ ...payload.data.tokens, user: session.user });
+    if (!response.ok || !payload.ok || !payload.data) {
+      throw new CustomerAuthError(
+        payload.error?.message ?? 'Could not verify your session right now. Please try again.',
+        payload.error?.code ?? 'TEMPORARY_FAILURE',
+      );
+    }
+
+    if (payload.data.kind !== 'customer') {
+      customerSession.clear();
+      return null;
+    }
+
+    customerSession.save({ ...payload.data.tokens, user: latest.user });
     return payload.data.tokens.accessToken;
-  })();
+  });
 
   try {
     return await refreshInFlight;
   } finally {
     refreshInFlight = null;
+  }
+}
+
+/** Return a live access token for the saved session, refreshing silently if needed. */
+export async function ensureCustomerSession(): Promise<string | null> {
+  const existing = customerSession.accessToken();
+  if (existing) return existing;
+  if (!customerSession.read()) return null;
+  try {
+    return await refreshCustomerAccessToken();
+  } catch {
+    return null;
   }
 }
 

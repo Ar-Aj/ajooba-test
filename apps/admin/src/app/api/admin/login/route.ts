@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { setAdminSessionCookies } from '@/lib/admin-auth';
 import { apiUrl } from '@/lib/env';
 
 /**
@@ -35,25 +36,18 @@ export async function POST(request: Request) {
 
   const body = (await response.json().catch(() => ({}))) as {
     ok: boolean;
-    data?: { admin?: unknown; tokens?: { accessToken?: string } };
+    data?: {
+      admin?: unknown;
+      tokens?: { accessToken?: string; refreshToken?: string; expiresIn?: number };
+    };
     error?: { code: string; message: string };
   };
 
-  /*
-   * The API's login response is the standard envelope: the session sits under
-   * `data`, and the access token sits under `data.tokens.accessToken`
-   * (`AdminSession` in `@ajooba/contracts`, documented in
-   * `docs/API_CONTRACT.md` § 1.5).
-   *
-   * This route used to read `body.data.accessToken` — one level too shallow.
-   * That meant the token was never found, the route answered 401 "Sign-in
-   * failed." for **every** sign-in, and no administrator could ever reach the
-   * admin panel. The browser suite caught it; no unit test had, because the
-   * route was never exercised against the real API shape.
-   */
   const accessToken = body.data?.tokens?.accessToken;
+  const refreshToken = body.data?.tokens?.refreshToken;
+  const expiresIn = body.data?.tokens?.expiresIn ?? 900;
 
-  if (!response.ok || !body.ok || !accessToken) {
+  if (!response.ok || !body.ok || !accessToken || !refreshToken) {
     return NextResponse.json(
       {
         ok: false,
@@ -67,23 +61,6 @@ export async function POST(request: Request) {
   }
 
   const result = NextResponse.json({ ok: true, data: { authenticated: true } });
-  result.cookies.set('ajooba_admin_token', accessToken, {
-    httpOnly: true,
-    sameSite: 'strict',
-    /*
-     * `secure: true` unconditionally.
-     *
-     * The previous value was `process.env.NODE_ENV === 'production'`, so a
-     * **staging** deployment served over plain HTTP carried the session
-     * token in cleartext. TLS is terminated by the platform in every
-     * environment, so there is no case where the cookie should travel
-     * over plain HTTP — and a browser that receives a `secure` cookie on
-     * `http://localhost` simply drops it, which is the correct outcome
-     * for a local session.
-     */
-    secure: true,
-    path: '/',
-    maxAge: 60 * 60 * 8,
-  });
+  setAdminSessionCookies(result.cookies, { accessToken, refreshToken, expiresIn });
   return result;
 }

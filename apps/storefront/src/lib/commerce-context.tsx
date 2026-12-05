@@ -8,7 +8,11 @@ import { addressStore } from './address-store';
 import { orderStore } from './order-store';
 import { returnStore } from './return-store';
 import { accountStore, type LocalAccount } from './account-store';
-import { customerSession, type CustomerSession } from './customer-session';
+import {
+  customerSession,
+  ensureCustomerSession,
+  type CustomerSession,
+} from './customer-session';
 import { useLocalStore } from './use-local-store';
 
 interface CommerceContextValue {
@@ -141,12 +145,22 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
    */
   useEffect(() => {
     if (!ready || !session?.user.id) return;
-    void wishlistStore.syncFromServer().catch(() => {
-      /* Preserve cached state if the API is temporarily unreachable. */
-    });
-    void addressStore.syncFromServer().catch(() => {
-      /* Preserve cached state if the API is temporarily unreachable. */
-    });
+    let active = true;
+    void (async () => {
+      if (!customerSession.accessToken()) {
+        await ensureCustomerSession();
+      }
+      if (!active || !customerSession.read()) return;
+      void wishlistStore.syncFromServer().catch(() => {
+        /* Preserve cached state if the API is temporarily unreachable. */
+      });
+      void addressStore.syncFromServer().catch(() => {
+        /* Preserve cached state if the API is temporarily unreachable. */
+      });
+    })();
+    return () => {
+      active = false;
+    };
   }, [ready, session?.user.id]);
 
   const value = useMemo<CommerceContextValue>(() => {

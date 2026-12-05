@@ -11,6 +11,8 @@ import { accountStore } from '@/lib/account-store';
 import { optionalPhone } from '@/lib/format';
 import {
   CustomerAuthError,
+  customerSession,
+  ensureCustomerSession,
   passwordPolicyError,
   requestPasswordReset,
   sendPhoneOtp,
@@ -74,6 +76,20 @@ export function AuthForm({ mode }: AuthFormProps) {
    * than as prose, because the prose belongs to this page. Each code gets the
    * one sentence that tells the shopper what actually happened.
    */
+  useEffect(() => {
+    if (mode === 'forgot') return;
+    if (!customerSession.read()) return;
+    let active = true;
+    void ensureCustomerSession().then((token) => {
+      if (active && token) {
+        window.location.replace(next);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode, next]);
+
   useEffect(() => {
     const code = params.get('error');
     if (!code) return;
@@ -359,6 +375,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       <Field label="Email address" htmlFor="auth-email" error={errors.email}>
         <Input
           id="auth-email"
+          name="email"
           type="email"
           autoComplete="email"
           value={email}
@@ -484,6 +501,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         >
           <Input
             id="auth-password"
+            name="password"
             type="password"
             autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
             value={password}

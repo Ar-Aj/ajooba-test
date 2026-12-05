@@ -1,9 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { adminPath } from '@/lib/public-path';
+import { safeNext } from '@/lib/safe-next';
+
+export { safeNext };
 
 /**
  * The sign-in form.
@@ -36,16 +39,8 @@ import { adminPath } from '@/lib/public-path';
  */
 
 /** Only a same-origin, absolute path is ever used as a redirect target. */
-export function safeNext(raw: string | null): string {
-  if (!raw) return '/';
-  // A protocol-relative value (`//evil.example`) also escapes the origin, so a
-  // single leading slash is not enough on its own.
-  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
-  return raw;
-}
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeNext(searchParams.get('next'));
 
@@ -73,8 +68,7 @@ export function LoginForm() {
         return;
       }
 
-      router.push(next);
-      router.refresh();
+      window.location.assign(adminPath(next));
     } catch {
       setError('Could not reach the sign-in service.');
     } finally {
@@ -96,6 +90,7 @@ export function LoginForm() {
           </label>
           <input
             id="email"
+            name="email"
             type="email"
             autoComplete="username"
             required
@@ -127,6 +122,7 @@ export function LoginForm() {
           </div>
           <input
             id="password"
+            name="password"
             type={reveal ? 'text' : 'password'}
             autoComplete="current-password"
             required

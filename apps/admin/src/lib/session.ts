@@ -1,26 +1,9 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { ADMIN_COOKIE } from '@/lib/admin-auth';
 import { adminPath } from '@/lib/public-path';
 
-/**
- * Session gate for every panel screen.
- *
- * ## Presence check, not a permission check
- *
- * This only establishes that a session cookie exists, so an unauthenticated
- * visitor is sent to sign-in rather than being shown an empty panel. It is
- * **not** an authorisation check: the API validates the token and the
- * administrator's permissions on every request it serves, and that is the only
- * place authorisation can be enforced. A client-side or render-time check would
- * be decoration.
- *
- * The redirect carries the original path so sign-in can return the operator to
- * the screen they were trying to open — a small thing that a person notices
- * immediately when it is missing.
- */
-
-/** The cookie the sign-in proxy sets. httpOnly; never read in the browser. */
-export const ADMIN_COOKIE = 'ajooba_admin_token';
+export { ADMIN_COOKIE };
 
 /** The administrator's raw access token, or `null`. Server-side only. */
 export async function readToken(): Promise<string | null> {

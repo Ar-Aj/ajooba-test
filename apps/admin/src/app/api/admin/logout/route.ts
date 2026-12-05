@@ -1,5 +1,7 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { adminEnv } from '@/lib/env';
+import { ADMIN_REFRESH_COOKIE, clearAdminSessionCookies } from '@/lib/admin-auth';
+import { adminEnv, apiUrl } from '@/lib/env';
 import { adminPath } from '@/lib/public-path';
 
 /** Resolve the public origin cleanly even behind a reverse proxy. */
@@ -35,16 +37,19 @@ function resolvePublicOrigin(request: Request): string {
  * session), it changes here and nowhere else.
  */
 export async function POST(request: Request) {
+  const refreshToken = (await cookies()).get(ADMIN_REFRESH_COOKIE)?.value;
+  if (refreshToken) {
+    await fetch(apiUrl('/v1/admin/auth/logout'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+      cache: 'no-store',
+    }).catch(() => {});
+  }
+
   const url = new URL(adminPath('/login'), resolvePublicOrigin(request));
   const response = NextResponse.redirect(url, { status: 303 });
-
-  response.cookies.set('ajooba_admin_token', '', {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: true,
-    path: '/',
-    maxAge: 0,
-  });
+  clearAdminSessionCookies(response.cookies);
 
   return response;
 }
