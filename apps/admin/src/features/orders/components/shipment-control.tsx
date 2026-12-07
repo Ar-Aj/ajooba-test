@@ -30,28 +30,28 @@ function httpsLink(value?: string | null): string | undefined {
 function shiprocketCardClass(stage: ShiprocketStageView): string {
   switch (stage.visualState) {
     case 'current':
-      return 'border-rose-500 bg-rose-50';
+      return 'rounded-[14px] border-rose-400 bg-rose-50/70';
     case 'done':
-      return 'border-border-strong bg-panel-50';
+      return 'rounded-[14px] border-border bg-white';
     case 'next':
-      return 'border-brass-400 bg-brass-50/70';
+      return 'rounded-[14px] border-rose-200 bg-cream-50/80';
     case 'halted':
-      return 'border-border bg-panel-100/60 opacity-75';
+      return 'rounded-[14px] border-border bg-cream-50/60 opacity-75';
     default:
-      return 'border-border bg-panel-50/60';
+      return 'rounded-[14px] border-border bg-cream-50/40';
   }
 }
 
 function shiprocketBadgeClass(stage: ShiprocketStageView): string {
   switch (stage.visualState) {
     case 'current':
-      return 'bg-rose-500 text-ink-950';
+      return 'bg-rose-600 text-white';
     case 'done':
-      return 'bg-navy-900 text-white';
+      return 'bg-ink-900 text-white';
     case 'next':
-      return 'border border-brass-500 bg-white text-brass-800';
+      return 'border border-rose-500 bg-white text-rose-700';
     default:
-      return 'border border-border-strong bg-white text-ink-500';
+      return 'border border-border-strong bg-white text-ink-400';
   }
 }
 
@@ -129,7 +129,7 @@ export function ShipmentControl({
   return (
     <div className="space-y-4">
       {shipment && (
-        <div className="border border-border bg-panel-50 p-3.5">
+        <div className="rounded-[14px] border border-border bg-cream-50/60 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-ink-900">
@@ -324,10 +324,10 @@ export function ShipmentControl({
           {/* End option: Cancel Shiprocket shipment before collection */}
           <div
             className={cn(
-              'flex flex-col justify-between border p-3',
+              'flex flex-col justify-between rounded-[14px] border p-3',
               shipment.status === 'cancelled'
-                ? 'border-claret-600 bg-claret-50'
-                : 'border-dashed border-border-strong bg-panel-100/50',
+                ? 'border-claret-600/40 bg-claret-50'
+                : 'border-dashed border-border-strong bg-cream-50/50',
             )}
           >
             <div>

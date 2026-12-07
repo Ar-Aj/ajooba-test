@@ -78,14 +78,14 @@ export function LoginForm() {
 
   return (
     <>
-      <h2 className="step-lg text-ink-900">Sign in</h2>
-      <p className="mt-2 text-base text-ink-500">
-        Use an administrator account to reach the panel.
+      <h2 className="font-serif text-[2rem] leading-[1.12] text-ink-900">Sign in</h2>
+      <p className="mt-2 text-[0.9375rem] text-ink-500">
+        Enter your administrator credentials to continue.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-5">
         <div>
-          <label htmlFor="email" className="mb-2 block text-sm font-semibold text-ink-700">
+          <label htmlFor="email" className="mb-2 block text-[0.8125rem] font-medium text-ink-600">
             Email
           </label>
           <input
@@ -97,25 +97,25 @@ export function LoginForm() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className="field"
-            placeholder="you@ajooba.in"
+            placeholder="admin@ajoobafootwear.in"
           />
         </div>
 
         <div>
           <div className="mb-2 flex items-baseline justify-between gap-3">
-            <label htmlFor="password" className="text-sm font-semibold text-ink-700">
+            <label htmlFor="password" className="text-[0.8125rem] font-medium text-ink-600">
               Password
             </label>
             <button
               type="button"
               onClick={() => setReveal((shown) => !shown)}
-              className="btn-press inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 hover:text-rose-700"
+              className="btn-press inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-ink-500 hover:text-rose-700"
               aria-pressed={reveal}
             >
               {reveal ? (
-                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
               ) : (
-                <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
               )}
               {reveal ? 'Hide' : 'Show'}
             </button>
@@ -149,7 +149,7 @@ export function LoginForm() {
           <span>{busy ? 'Signing in…' : 'Sign in'}</span>
           <ArrowRight
             className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
-            strokeWidth={2}
+            strokeWidth={1.5}
           />
         </button>
       </form>

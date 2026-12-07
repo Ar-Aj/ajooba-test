@@ -1,14 +1,28 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter, Newsreader } from 'next/font/google';
 import { adminEnv } from '@/lib/env';
 import './globals.css';
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  weight: ['400'],
+  style: ['normal', 'italic'],
+  variable: '--font-newsreader',
+  display: 'swap',
+});
 
 /**
  * Root layout for the admin panel.
  */
 
 export const metadata: Metadata = {
-  // Derived from validated env, never hardcoded, so preview/staging/production
-  // emit correct absolute URLs without a code change.
   metadataBase: new URL(adminEnv.NEXT_PUBLIC_SITE_URL),
   title: {
     default: 'Ajooba Footwear — Admin',
@@ -20,24 +34,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  /*
-   * Navy, because the top bar and the sign-in band are navy. Letting the browser
-   * draw its own status bar in the same tone keeps a phone from looking like a
-   * website with an app inside it.
-   */
-  themeColor: '#0a121f',
+  themeColor: '#f2eee6',
   colorScheme: 'light',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en-IN">
-      {/*
-        The shell is the whole viewport. `bg-background` is the warm paper the
-        white sheets sit on, and `text-foreground` the warm ink. Nothing sets a
-        page colour below this, so a new screen cannot accidentally land on a
-        cool grey.
-      */}
+    <html lang="en-IN" className={`${inter.variable} ${newsreader.variable}`}>
       <body className="min-h-dvh bg-background text-foreground antialiased">{children}</body>
     </html>
   );

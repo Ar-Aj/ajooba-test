@@ -1,15 +1,14 @@
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { DashboardMetrics } from '@ajooba/contracts';
 import {
   EmptyState,
-  HeaderFact,
   PageHeader,
   Panel,
   WindowTabs,
 } from '@/components/layout/page-header';
 import { BarSeries, ProportionBar, Sparkline } from '@/components/ui/charts';
-import { Figure, Metric } from '@/components/ui/metric';
+import { Figure } from '@/components/ui/metric';
 import { Status, orderStatusTone } from '@/components/ui/status';
 import {
   OpsApiError,
@@ -20,35 +19,6 @@ import {
 } from '@/lib/ops';
 import { compact, dateOnly, dateTime, relativeTime, rupees } from '@/lib/format';
 import { adminEnv } from '@/lib/env';
-
-/**
- * The dashboard.
- *
- * ## Everything here is derived, nothing is invented
- *
- * Every figure comes from `GET /v1/admin/dashboard`, which aggregates live
- * orders, order items, returns and customers at request time. There is no
- * metrics collection, no seeded fixture and no fallback number: an empty
- * database produces an empty dashboard that says so. That rule is load-bearing â€”
- * a shop showing zero revenue on its first day is telling the truth, and a
- * cheerful flat line at zero is not.
- *
- * ## Why the layout is a ledger and not a grid of cards
- *
- * An operator opens this screen to answer three questions in order: *is anything
- * waiting for me, how did the window go, and what sold.* The page is laid out in
- * exactly that order â€” attention strip, then the money row with its shape, then
- * the detail. Metrics are on one ruled row rather than floating tiles, because
- * figures that share a baseline can be compared and figures in separate boxes
- * cannot.
- *
- * ## The window
- *
- * `?days=` is validated by the API (1â€“365) and defaults to 30. The control is
- * links, not a client-side selector, so the window is in the URL: an operator can
- * bookmark the fortnight before a sale, and the server renders the right numbers
- * on the first paint.
- */
 
 export const dynamic = 'force-dynamic';
 
@@ -64,7 +34,6 @@ function readDays(raw: string | string[] | undefined): number {
   return WINDOWS.some((window) => window.days === parsed) ? parsed : 30;
 }
 
-/** Naively-summed daily revenue; the API's own total is authoritative. */
 function seriesOf(metrics: DashboardMetrics, key: 'orders' | 'revenue'): number[] {
   return metrics.daily.map((day) => day[key]);
 }
@@ -90,11 +59,6 @@ export default async function DashboardPage({
         : 'The dashboard could not be loaded. This is unexpected.';
   }
 
-  /*
-   * The "who just joined" strip is one cheap read and never allowed to take the
-   * dashboard down with it: an operator locked out of the revenue figures because
-   * a secondary list failed would be a self-inflicted outage.
-   */
   if (metrics) {
     try {
       recentCustomers = await fetchCustomers({ pageSize: 5 });
@@ -108,17 +72,19 @@ export default async function DashboardPage({
       <>
         <PageHeader
           eyebrow="Overview"
-          title="Dashboard"
+          title="Trading summary"
           description="Live trading figures, read from the orders and returns in this environment."
         />
         <div className="page-body">
-          <div className="sheet p-6" role="alert">
-            <p className="step-md font-medium text-ink-900">The dashboard could not be read</p>
-            <p className="step-sm mt-1.5 max-w-2xl text-ink-600">{failure}</p>
-            <p className="step-sm mt-3 max-w-2xl text-ink-500">
-              Nothing has been changed. Reload this page once the API is answering.
+          <div className="joy-card p-6" role="alert">
+            <p className="font-serif text-[1.375rem] text-ink-900">
+              The dashboard could not be read
             </p>
-            <Link href="/" className="btn btn-primary mt-5">
+            <p className="step-sm mt-2 max-w-2xl text-ink-600">{failure}</p>
+            <p className="step-sm mt-2 max-w-2xl text-ink-400">
+              Nothing has been changed. Reload once the API is answering.
+            </p>
+            <Link href="/" className="btn btn-primary btn-sm mt-5">
               Retry
             </Link>
           </div>
@@ -138,148 +104,201 @@ export default async function DashboardPage({
     metrics.cancelledOrders;
 
   const attentionCount = metrics.pendingOrders + metrics.openReturns;
+  const inProgressCount = metrics.processingOrders + metrics.shippedOrders;
 
   return (
     <>
-      <PageHeader
-        eyebrow="Overview"
-        title="Dashboard"
-        description="Live trading figures, aggregated from the orders, returns and customers in this environment at the moment this page was requested."
-        meta={
-          <>
-            <HeaderFact label="Window" value={`${days} days`} />
-            <HeaderFact label="Read at" value={dateTime(metrics.generatedAt)} />
-            <HeaderFact
-              label="Awaiting action"
-              value={attentionCount}
-              tone={attentionCount > 0 ? 'waiting' : 'default'}
-            />
-          </>
-        }
-        actions={
-          <WindowTabs
-            windows={WINDOWS}
-            active={days}
-            hrefFor={(nextDays) => (nextDays === 30 ? '/' : `/?days=${nextDays}`)}
-          />
-        }
-      />
+      <header className="bg-white">
+        <div className="container-page pb-2 pt-7 md:pb-3 md:pt-10">
+          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
+            <div className="min-w-0">
+              <p className="label-cap mb-2">
+                {days}-day overview · Read {relativeTime(metrics.generatedAt)}
+              </p>
+              <h1 className="step-lg max-w-[22ch] text-ink-900">
+                {attentionCount > 0 ? (
+                  <>
+                    {attentionCount} {attentionCount === 1 ? 'order or return' : 'items'} awaiting{' '}
+                    <em className="italic text-rose-700">action</em>
+                  </>
+                ) : hasOrders ? (
+                  <>
+                    Live trading across{' '}
+                    <em className="italic text-rose-700">{compact(metrics.totalOrders)}</em> orders
+                  </>
+                ) : (
+                  <>
+                    Storefront is <em className="italic text-rose-700">live</em> and ready
+                  </>
+                )}
+              </h1>
+            </div>
 
-      <div className="page-body">
-        {/* ---- attention, first because it is why they opened the page --- */}
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              <WindowTabs
+                windows={WINDOWS}
+                active={days}
+                hrefFor={(nextDays) => (nextDays === 30 ? '/' : `/?days=${nextDays}`)}
+              />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="page-body animate-rise space-y-8">
+        {/* ---- Quiet attention strip when items await action ------------ */}
         {attentionCount > 0 ? (
-          <div className="mb-6 border border-gold-300 bg-gold-50">
-            <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="step-sm font-medium text-gold-800">
-                  {attentionCount} {attentionCount === 1 ? 'item needs' : 'items need'} you
-                </p>
-                <p className="step-sm mt-0.5 text-gold-800/80">
-                  {metrics.pendingOrders > 0
-                    ? `${metrics.pendingOrders} order${metrics.pendingOrders === 1 ? '' : 's'} placed but not yet processing`
-                    : null}
-                  {metrics.pendingOrders > 0 && metrics.openReturns > 0 ? ' Â· ' : null}
-                  {metrics.openReturns > 0
-                    ? `${metrics.openReturns} return${metrics.openReturns === 1 ? '' : 's'} open`
-                    : null}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-3 rounded-[16px] bg-rose-50 px-5 py-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-3">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" aria-hidden="true" />
+              <p className="text-[0.9375rem] text-ink-800">
                 {metrics.pendingOrders > 0 ? (
-                  <Link href="/orders?status=placed" className="btn btn-secondary btn-sm">
-                    Review orders
-                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </Link>
+                  <span>
+                    <strong className="font-medium">{metrics.pendingOrders}</strong>{' '}
+                    {metrics.pendingOrders === 1 ? 'order awaiting' : 'orders awaiting'} confirmation
+                  </span>
+                ) : null}
+                {metrics.pendingOrders > 0 && metrics.openReturns > 0 ? (
+                  <span className="mx-2 text-ink-300">·</span>
                 ) : null}
                 {metrics.openReturns > 0 ? (
-                  <Link href="/orders?status=returns" className="btn btn-secondary btn-sm">
-                    Review returns
-                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </Link>
+                  <span>
+                    <strong className="font-medium">{metrics.openReturns}</strong> open{' '}
+                    {metrics.openReturns === 1 ? 'return' : 'returns'}
+                  </span>
                 ) : null}
-              </div>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {metrics.pendingOrders > 0 ? (
+                <Link href="/orders?status=placed" className="btn btn-primary btn-sm">
+                  Review orders
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Link>
+              ) : null}
+              {metrics.openReturns > 0 ? (
+                <Link href="/returns" className="btn btn-secondary btn-sm">
+                  Review returns
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Link>
+              ) : null}
             </div>
           </div>
         ) : null}
 
-        {/* ---- the money row -------------------------------------------- */}
-        <div className="grid grid-cols-1 border border-border bg-border sm:grid-cols-2 lg:grid-cols-4 [&>*]:border-b [&>*]:border-border lg:[&>*]:border-b-0 [&>*]:border-r-0 sm:[&>*]:border-r sm:[&>*:last-child]:border-r-0">
-          <Metric
-            label="Revenue"
-            value={rupees(metrics.totalRevenue)}
-            context={`Paid orders only, in the last ${days} days`}
-            emphasis
-          />
-          <Metric
-            label="Orders"
-            value={compact(metrics.totalOrders)}
-            context={`${metrics.completedOrders} completed Â· ${metrics.cancelledOrders} cancelled`}
-          />
-          <Metric
-            label="Average order"
-            value={rupees(metrics.averageOrderValue)}
-            context={
-              metrics.totalOrders === 0
-                ? 'No paid orders to average yet'
-                : 'Revenue divided by paid orders'
-            }
-          />
-          <Metric
-            label="Units sold"
-            value={compact(metrics.totalUnitsSold)}
-            context="Pairs dispatched from paid orders"
-          />
-        </div>
+        {/* ---- Asymmetric Hero: 1 flat Espresso Statement + 2 Light Cards --- */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Dominant Revenue Statement Card — deep & completely flat */}
+          <section className="joy-hero-dark flex flex-col justify-between p-6 md:p-8 lg:col-span-6">
+            <div>
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-[0.8125rem] font-normal text-white/60">
+                  Revenue · Paid orders ({days} days)
+                </p>
+                <span className="text-[0.75rem] text-white/45">
+                  {dateTime(metrics.generatedAt)}
+                </span>
+              </div>
+              <p className="metric-lead mt-4 text-white">{rupees(metrics.totalRevenue)}</p>
+              <p className="mt-2 text-[0.875rem] text-white/60">
+                {hasOrders
+                  ? `Peak day ${rupees(Math.max(...revenueSeries, 0))} · Quietest ${rupees(Math.min(...revenueSeries, 0))}`
+                  : 'No paid orders recorded in this window yet.'}
+              </p>
+            </div>
 
-        {/* ---- shape of the window -------------------------------------- */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <Panel
-            title="Daily revenue"
-            description={`Every day in the window, oldest first. ${rupees(metrics.totalRevenue)} in total.`}
-            className="lg:col-span-2"
-          >
-            <Sparkline
-              data={revenueSeries}
-              height={72}
-              label={
-                hasOrders
-                  ? `Peak day ${rupees(Math.max(...revenueSeries, 0))} Â· quietest ${rupees(Math.min(...revenueSeries, 0))}`
-                  : 'No paid orders in this window.'
-              }
-            />
-            <div className="mt-4">
-              <BarSeries
-                data={orderSeries}
-                labels={metrics.daily.map(
-                  (day) => `${dateOnly(day.date)} â€” ${day.orders} orders`,
-                )}
-                emptyLabel="No orders were placed in this window."
-                barClassName="bg-ink-800"
+            <div className="mt-7 border-t border-white/10 pt-5">
+              <Sparkline
+                data={revenueSeries}
+                height={56}
+                stroke="rgba(255, 255, 255, 0.78)"
+                fill="rgba(255, 255, 255, 0.08)"
+                ringColor="#181512"
               />
             </div>
+          </section>
+
+          {/* Secondary Card 1: Order Volume & Mix */}
+          <section className="joy-card flex flex-col justify-between p-6 md:p-7 lg:col-span-3">
+            <div>
+              <p className="text-[0.8125rem] text-ink-400">Orders</p>
+              <p className="metric-value mt-2.5 text-ink-900">{compact(metrics.totalOrders)}</p>
+            </div>
+
+            <div className="mt-6">
+              <Figure label="Completed" value={String(metrics.completedOrders)} />
+              <Figure label="In progress" value={String(inProgressCount)} />
+              <Figure
+                label="Cancelled"
+                value={String(metrics.cancelledOrders)}
+                tone={metrics.cancelledOrders > 0 ? 'fault' : 'default'}
+              />
+            </div>
+          </section>
+
+          {/* Secondary Card 2: Average Order Value & Output */}
+          <section className="joy-card flex flex-col justify-between p-6 md:p-7 lg:col-span-3">
+            <div>
+              <p className="text-[0.8125rem] text-ink-400">Average order</p>
+              <p className="metric-value mt-2.5 text-ink-900">
+                {rupees(metrics.averageOrderValue)}
+              </p>
+            </div>
+
+            <div className="mt-6">
+              <Figure label="Units sold" value={compact(metrics.totalUnitsSold)} />
+              <Figure
+                label="Open returns"
+                value={String(metrics.openReturns)}
+                tone={metrics.openReturns > 0 ? 'waiting' : 'default'}
+              />
+              <Figure
+                label="Refunded"
+                value={rupees(metrics.refundedAmount)}
+                tone={metrics.refundedAmount > 0 ? 'fault' : 'default'}
+              />
+            </div>
+          </section>
+        </div>
+
+        {/* ---- Order Cadence & Fulfillment Status ----------------------- */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Panel
+            title="Daily order cadence"
+            description={`Daily volume across the last ${days} days.`}
+            className="lg:col-span-7"
+          >
+            <BarSeries
+              data={orderSeries}
+              height={116}
+              labels={metrics.daily.map((day) => `${dateOnly(day.date)} — ${day.orders} orders`)}
+              emptyLabel="No orders were placed in this window."
+              barClassName="bg-rose-500"
+            />
           </Panel>
 
           <Panel
-            title="Order status"
-            description={`${compact(totalStatusOrders)} orders in the window.`}
+            title="Order status split"
+            description={`${compact(totalStatusOrders)} orders tracked in this window.`}
+            className="lg:col-span-5"
           >
             {totalStatusOrders === 0 ? (
               <EmptyState
                 title="No orders yet"
-                description="Order statuses appear here as soon as the first order is placed."
-                className="px-0 py-10"
+                description="Statuses appear automatically as soon as the first order arrives."
+                className="px-0 py-8"
               />
             ) : (
               <>
                 <ProportionBar
                   segments={[
-                    { label: 'Placed', value: metrics.pendingOrders, className: 'bg-gold-400' },
+                    { label: 'Placed', value: metrics.pendingOrders, className: 'bg-rose-400' },
                     {
                       label: 'Processing',
                       value: metrics.processingOrders,
-                      className: 'bg-ink-800',
+                      className: 'bg-ink-900',
                     },
-                    { label: 'Shipped', value: metrics.shippedOrders, className: 'bg-ink-500' },
+                    { label: 'Shipped', value: metrics.shippedOrders, className: 'bg-rose-600' },
                     { label: 'Completed', value: metrics.completedOrders, className: 'bg-ink-300' },
                     {
                       label: 'Cancelled',
@@ -308,13 +327,21 @@ export default async function DashboardPage({
           </Panel>
         </div>
 
-        {/* ---- what sold ------------------------------------------------ */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* ---- Top Designs & Recently Joined ---------------------------- */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Panel
             title="Best-selling designs"
             description="Ranked by units sold from paid orders."
-            className="lg:col-span-2"
+            className="lg:col-span-8"
             flush
+            actions={
+              <Link
+                href="/insights/products"
+                className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-rose-600 hover:text-rose-700"
+              >
+                Product insights <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </Link>
+            }
           >
             {metrics.topProducts.length === 0 ? (
               <EmptyState
@@ -322,11 +349,11 @@ export default async function DashboardPage({
                 description="Designs appear here once a paid order includes them."
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-scroll">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col" className="w-10 text-right">
+                      <th scope="col" className="w-12 text-right">
                         #
                       </th>
                       <th scope="col">Design</th>
@@ -343,15 +370,19 @@ export default async function DashboardPage({
                       <tr key={product.productId}>
                         <td className="text-right tabular-nums text-ink-400">{index + 1}</td>
                         <td>
-                          <span className="flex items-baseline gap-2">
-                            <span className="font-mono text-[0.75rem] text-ink-500">
+                          <span className="flex items-baseline gap-2.5">
+                            <span className="font-mono text-[0.75rem] text-ink-400">
                               {product.code}
                             </span>
-                            <span className="truncate text-ink-900">{product.title}</span>
+                            <span className="truncate font-medium text-ink-900">
+                              {product.title}
+                            </span>
                           </span>
                         </td>
                         <td className="text-right tabular-nums">{product.unitsSold}</td>
-                        <td className="text-right tabular-nums">{rupees(product.revenue)}</td>
+                        <td className="text-right tabular-nums font-medium text-ink-900">
+                          {rupees(product.revenue)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -360,81 +391,79 @@ export default async function DashboardPage({
             )}
           </Panel>
 
-          <div className="space-y-6">
-            <Panel title="Money out" description="Refunds and open returns across all time.">
-              <Figure
-                label="Open returns"
-                value={String(metrics.openReturns)}
-                tone={metrics.openReturns > 0 ? 'waiting' : 'default'}
-              />
-              <Figure
-                label="Refunded"
-                value={rupees(metrics.refundedAmount)}
-                tone={metrics.refundedAmount > 0 ? 'fault' : 'default'}
-              />
-              <Figure
-                label="New customers"
-                value={String(metrics.totalCustomers)}
-                note={`${days}d`}
-              />
-            </Panel>
-
-            <Panel title="Recently joined" description="The five most recent customer records.">
-              {!recentCustomers || recentCustomers.items.length === 0 ? (
-                <p className="step-sm text-ink-500">
-                  No customer accounts yet. They appear as shoppers register.
-                </p>
-              ) : (
-                <ul className="divide-y divide-border">
-                  {recentCustomers.items.map((customer) => (
+          <Panel
+            title="Recently joined"
+            description={`${metrics.totalCustomers} customer accounts in total.`}
+            className="lg:col-span-4"
+          >
+            {!recentCustomers || recentCustomers.items.length === 0 ? (
+              <p className="step-sm text-ink-400">
+                No customer accounts yet. They appear as shoppers register.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {recentCustomers.items.map((customer) => {
+                  const initials = `${customer.firstName?.[0] ?? ''}${customer.lastName?.[0] ?? ''}`
+                    .trim()
+                    .toUpperCase() || 'C';
+                  return (
                     <li
                       key={customer.id}
-                      className="flex items-baseline justify-between gap-3 py-2"
+                      className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                     >
-                      <span className="min-w-0">
-                        <span className="step-sm block truncate text-ink-900">
-                          {customer.firstName} {customer.lastName}
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream-50 text-[0.75rem] font-medium text-ink-700">
+                          {initials}
                         </span>
-                        <span className="step-xs block truncate text-ink-400">
-                          {customer.email}
+                        <span className="min-w-0">
+                          <span className="block truncate text-[0.9375rem] font-medium text-ink-900">
+                            {customer.firstName} {customer.lastName}
+                          </span>
+                          <span className="block truncate text-[0.75rem] text-ink-400">
+                            {customer.email}
+                          </span>
                         </span>
                       </span>
-                      <span className="step-xs shrink-0 whitespace-nowrap text-ink-400">
+                      <span className="shrink-0 whitespace-nowrap text-[0.75rem] text-ink-400">
                         {relativeTime(customer.createdAt)}
                       </span>
                     </li>
-                  ))}
-                </ul>
-              )}
-              <Link href="/customers" className="btn btn-secondary btn-sm mt-3 w-full">
-                All customers
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="mt-5 border-t border-border pt-4">
+              <Link
+                href="/customers"
+                className="inline-flex items-center gap-1.5 text-[0.875rem] font-medium text-rose-600 hover:text-rose-700"
+              >
+                View all customers <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
               </Link>
-            </Panel>
-          </div>
+            </div>
+          </Panel>
         </div>
 
-        {/* ---- the honest empty state ----------------------------------- */}
+        {/* ---- Honest empty-store notice ------------------------------- */}
         {!hasOrders ? (
-          <div className="mt-6 border border-dashed border-border-strong bg-white p-6">
-            <p className="step-md font-medium text-ink-900">No orders have been placed yet</p>
-            <p className="step-sm mt-1.5 max-w-2xl text-ink-600">
-              Every figure on this page is computed from live records, so on a new store they are
-              zero. Nothing here is seeded or sampled â€” the dashboard will fill in as orders
-              arrive.
+          <div className="joy-card border border-dashed border-border-strong p-6 md:p-7">
+            <p className="font-serif text-[1.375rem] text-ink-900">
+              No orders have been placed yet
             </p>
-            <p className="step-sm mt-3 max-w-2xl text-ink-500">
-              To see the shop as a customer does,{' '}
+            <p className="step-sm mt-2 max-w-2xl text-ink-500">
+              Every figure on this page is computed from live records — nothing here is seeded or
+              sampled. To view the live store,{' '}
               <a
                 href={adminEnv.NEXT_PUBLIC_SITE_URL}
-                className="link-underline font-medium text-ink-800"
+                className="link-underline font-medium text-ink-900"
                 target="_blank"
                 rel="noreferrer"
               >
                 open the storefront
               </a>
-              . To stock it, run a catalogue import.
+              .
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               <Link href="/catalog/imports" className="btn btn-primary btn-sm">
                 Catalogue import
               </Link>
@@ -445,19 +474,16 @@ export default async function DashboardPage({
           </div>
         ) : null}
 
-        {/* A status line, so the page says out loud when it was read. */}
-        <p className="step-xs mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-400">
+        {/* ---- Freshness status bar ------------------------------------ */}
+        <p className="step-xs flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-400">
           <Status tone={attentionCount > 0 ? 'waiting' : 'active'}>
             {attentionCount > 0 ? 'Action needed' : 'All clear'}
           </Status>
           <span>Read {relativeTime(metrics.generatedAt)}</span>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <span>Window {days} days</span>
-          <span aria-hidden="true">Â·</span>
-          <span className="flex items-center gap-1.5">
-            Orders
-            <Status tone={orderStatusTone('processing')}>{hasOrders ? 'live' : 'none'}</Status>
-          </span>
+          <span aria-hidden="true">·</span>
+          <Status tone={orderStatusTone('processing')}>{hasOrders ? 'Orders live' : 'Ready'}</Status>
         </p>
       </div>
     </>
