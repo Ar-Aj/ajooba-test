@@ -262,9 +262,9 @@ export function OrderStatusControl({
       </div>
 
       {pending ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <div
-            className="absolute inset-0 bg-ink-950/50"
+            className="absolute inset-0 bg-ink-950/45 backdrop-blur-[2px]"
             onClick={() => (busy ? undefined : setPending(null))}
             aria-hidden="true"
           />
@@ -272,7 +272,7 @@ export function OrderStatusControl({
             role="dialog"
             aria-modal="true"
             aria-labelledby="transition-title"
-            className="relative w-full max-w-md bg-white p-5 shadow-[var(--shadow-elevated)]"
+            className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[20px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-[var(--shadow-elevated)] sm:rounded-[20px] sm:pb-5"
           >
             <h2 id="transition-title" className="step-md font-semibold text-ink-900">
               {TRANSITION_COPY[pending].label}

@@ -111,24 +111,27 @@ export default async function InventoryPage({
           <form
             action={adminPath('/inventory')}
             method="get"
-            className="flex flex-wrap items-center gap-2"
+            className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
           >
             <label htmlFor="stock-search" className="sr-only">
               Search by SKU
             </label>
-            <div className="relative">
+            <div className="relative col-span-2 sm:col-span-1">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
-                strokeWidth={1.75}
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
               <input
                 id="stock-search"
                 name="search"
                 type="search"
+                enterKeyHint="search"
+                autoCapitalize="none"
+                autoCorrect="off"
                 defaultValue={search ?? ''}
                 placeholder="SKU"
-                className="field w-40 pl-8"
+                className="field w-full pl-9 sm:w-40"
               />
             </div>
             <label htmlFor="stock-design" className="sr-only">
@@ -138,9 +141,11 @@ export default async function InventoryPage({
               id="stock-design"
               name="productCode"
               type="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
               defaultValue={productCode ?? ''}
               placeholder="Design (A01)"
-              className="field w-32"
+              className="field w-full sm:w-32"
             />
             <label htmlFor="stock-state" className="sr-only">
               Availability
@@ -149,13 +154,13 @@ export default async function InventoryPage({
               id="stock-state"
               name="inStock"
               defaultValue={inStock ?? ''}
-              className="field w-36"
+              className="field w-full sm:w-36"
             >
               <option value="">Any level</option>
               <option value="true">In stock</option>
               <option value="false">Out of stock</option>
             </select>
-            <button type="submit" className="btn btn-secondary btn-sm">
+            <button type="submit" className="btn btn-secondary btn-sm col-span-2 sm:col-span-1">
               Filter
             </button>
             {search || productCode || inStock ? (

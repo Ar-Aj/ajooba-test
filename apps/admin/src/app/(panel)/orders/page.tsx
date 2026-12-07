@@ -93,7 +93,7 @@ export default async function OrdersPage({
   return (
     <>
       <PageHeader
-        eyebrow="Sell Â· Orders"
+        eyebrow="Commerce · Orders"
         title="Orders"
         description="Every order placed on the storefront, newest first. Opening one shows the frozen line items, the delivery address and the only status moves the API will accept."
         meta={
@@ -113,27 +113,34 @@ export default async function OrdersPage({
         }
         actions={
           /* A real form, so the search is a URL and works without JavaScript. */
-          <form action={adminPath('/orders')} method="get" className="flex items-center gap-2">
+          <form
+            action={adminPath('/orders')}
+            method="get"
+            className="flex w-full items-center gap-2 md:w-auto"
+          >
             {status ? <input type="hidden" name="status" value={status} /> : null}
             <label htmlFor="order-number" className="sr-only">
               Order number
             </label>
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
-                strokeWidth={1.75}
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
               <input
                 id="order-number"
                 name="orderNumber"
                 type="search"
+                enterKeyHint="search"
+                autoCapitalize="none"
+                autoCorrect="off"
                 defaultValue={search ?? ''}
                 placeholder="Order number"
-                className="field w-44 pl-8"
+                className="field w-full pl-9 sm:w-52"
               />
             </div>
-            <button type="submit" className="btn btn-secondary btn-sm">
+            <button type="submit" className="btn btn-secondary btn-sm shrink-0">
               Find
             </button>
           </form>
@@ -144,16 +151,16 @@ export default async function OrdersPage({
         {/* ---- status rail ------------------------------------------------ */}
         <nav
           aria-label="Filter by status"
-          className="-mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0"
+          className="scrollbar-none -mx-4 mb-4 overflow-x-auto overscroll-x-contain px-4 md:mx-0 md:px-0"
         >
-          <ul className="flex items-baseline gap-5 whitespace-nowrap">
+          <ul className="flex items-center gap-5 whitespace-nowrap">
             <li>
               <Link
                 href={href({ status: undefined, page: undefined })}
                 aria-current={!status ? 'page' : undefined}
                 className={cn(
-                  'step-sm link-underline',
-                  !status ? 'font-medium text-ink-950' : 'text-ink-500 hover:text-ink-900',
+                  'step-sm link-underline inline-flex min-h-10 items-center',
+                  !status ? 'font-medium text-ink-950' : 'text-ink-500 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-900',
                 )}
               >
                 All
@@ -165,10 +172,10 @@ export default async function OrdersPage({
                   href={href({ status: value, page: undefined })}
                   aria-current={status === value ? 'page' : undefined}
                   className={cn(
-                    'step-sm link-underline',
+                    'step-sm link-underline inline-flex min-h-10 items-center',
                     status === value
                       ? 'font-medium text-ink-950'
-                      : 'text-ink-500 hover:text-ink-900',
+                      : 'text-ink-500 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-900',
                   )}
                 >
                   {STATUS_LABELS[value] ?? value}
@@ -209,7 +216,52 @@ export default async function OrdersPage({
               />
             ) : (
               <>
-                <div className="overflow-x-auto">
+                {/* Mobile native stacked order list */}
+                <ul className="divide-y divide-border md:hidden">
+                  {result.items.map((order) => {
+                    const qty = order.items.reduce((sum, item) => sum + item.quantity, 0);
+                    return (
+                      <li key={order.id}>
+                        <Link
+                          href={`/orders/${order.id}`}
+                          className="btn-press flex items-center justify-between gap-3 px-4 py-4 active:bg-cream-50"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline gap-2">
+                              <span className="font-mono text-[0.75rem] font-medium text-ink-900">
+                                {order.orderNumber}
+                              </span>
+                              <span className="text-[0.75rem] text-ink-400">
+                                · {relativeTime(order.placedAt)}
+                              </span>
+                            </div>
+                            <p className="mt-1 truncate text-[0.9375rem] font-medium text-ink-900">
+                              {order.customerName}
+                            </p>
+                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <Status tone={orderStatusTone(order.status)}>{order.status}</Status>
+                              <Status tone={paymentStatusTone(order.paymentStatus)}>
+                                {order.paymentStatus.replace(/_/g, ' ')}
+                              </Status>
+                              <span className="text-[0.75rem] text-ink-400">
+                                {qty} {qty === 1 ? 'item' : 'items'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-[0.9375rem] font-medium tabular-nums text-ink-900">
+                              {rupees(order.totalAmount)}
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-ink-300" strokeWidth={1.5} />
+                          </div>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {/* Desktop table */}
+                <div className="table-scroll hidden md:block">
                   <table className="data-table">
                     <thead>
                       <tr>

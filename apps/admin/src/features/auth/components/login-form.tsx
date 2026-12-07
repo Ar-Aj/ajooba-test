@@ -93,6 +93,10 @@ export function LoginForm() {
             name="email"
             type="email"
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -125,6 +129,9 @@ export function LoginForm() {
             name="password"
             type={reveal ? 'text' : 'password'}
             autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            enterKeyHint="go"
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}

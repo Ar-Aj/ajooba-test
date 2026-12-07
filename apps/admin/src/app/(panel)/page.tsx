@@ -109,10 +109,10 @@ export default async function DashboardPage({
   return (
     <>
       <header className="bg-white">
-        <div className="container-page pb-2 pt-7 md:pb-3 md:pt-10">
-          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
+        <div className="container-page pb-2 pt-5 md:pb-3 md:pt-10">
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
             <div className="min-w-0">
-              <p className="label-cap mb-2">
+              <p className="label-cap mb-1.5">
                 {days}-day overview · Read {relativeTime(metrics.generatedAt)}
               </p>
               <h1 className="step-lg max-w-[22ch] text-ink-900">
@@ -134,7 +134,7 @@ export default async function DashboardPage({
               </h1>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <div className="flex w-full shrink-0 items-center md:w-auto">
               <WindowTabs
                 windows={WINDOWS}
                 active={days}
@@ -145,7 +145,7 @@ export default async function DashboardPage({
         </div>
       </header>
 
-      <div className="page-body animate-rise space-y-8">
+      <div className="page-body animate-rise space-y-5 md:space-y-8">
         {/* ---- Quiet attention strip when items await action ------------ */}
         {attentionCount > 0 ? (
           <div className="flex flex-col gap-3 rounded-[16px] bg-rose-50 px-5 py-4 md:flex-row md:items-center md:justify-between">
@@ -187,9 +187,9 @@ export default async function DashboardPage({
         ) : null}
 
         {/* ---- Asymmetric Hero: 1 flat Espresso Statement + 2 Light Cards --- */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
           {/* Dominant Revenue Statement Card — deep & completely flat */}
-          <section className="joy-hero-dark flex flex-col justify-between p-6 md:p-8 lg:col-span-6">
+          <section className="joy-hero-dark flex flex-col justify-between p-5 sm:p-6 md:p-8 lg:col-span-6">
             <div>
               <div className="flex items-baseline justify-between gap-4">
                 <p className="text-[0.8125rem] font-normal text-white/60">
@@ -219,7 +219,7 @@ export default async function DashboardPage({
           </section>
 
           {/* Secondary Card 1: Order Volume & Mix */}
-          <section className="joy-card flex flex-col justify-between p-6 md:p-7 lg:col-span-3">
+          <section className="joy-card flex flex-col justify-between p-5 sm:p-6 md:p-7 lg:col-span-3">
             <div>
               <p className="text-[0.8125rem] text-ink-400">Orders</p>
               <p className="metric-value mt-2.5 text-ink-900">{compact(metrics.totalOrders)}</p>
@@ -237,7 +237,7 @@ export default async function DashboardPage({
           </section>
 
           {/* Secondary Card 2: Average Order Value & Output */}
-          <section className="joy-card flex flex-col justify-between p-6 md:p-7 lg:col-span-3">
+          <section className="joy-card flex flex-col justify-between p-5 sm:p-6 md:p-7 lg:col-span-3">
             <div>
               <p className="text-[0.8125rem] text-ink-400">Average order</p>
               <p className="metric-value mt-2.5 text-ink-900">
@@ -370,17 +370,17 @@ export default async function DashboardPage({
                       <tr key={product.productId}>
                         <td className="text-right tabular-nums text-ink-400">{index + 1}</td>
                         <td>
-                          <span className="flex items-baseline gap-2.5">
-                            <span className="font-mono text-[0.75rem] text-ink-400">
+                          <span className="flex min-w-0 items-baseline gap-2.5">
+                            <span className="shrink-0 font-mono text-[0.75rem] text-ink-400">
                               {product.code}
                             </span>
-                            <span className="truncate font-medium text-ink-900">
+                            <span className="max-w-[11rem] truncate font-medium text-ink-900 sm:max-w-none">
                               {product.title}
                             </span>
                           </span>
                         </td>
                         <td className="text-right tabular-nums">{product.unitsSold}</td>
-                        <td className="text-right tabular-nums font-medium text-ink-900">
+                        <td className="whitespace-nowrap text-right tabular-nums font-medium text-ink-900">
                           {rupees(product.revenue)}
                         </td>
                       </tr>

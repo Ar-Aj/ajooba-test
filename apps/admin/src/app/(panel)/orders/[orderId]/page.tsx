@@ -99,7 +99,7 @@ export default async function OrderDetailPage({
   return (
     <>
       <PageHeader
-        eyebrow="Sell Â· Orders"
+        eyebrow="Commerce · Orders"
         title={order.orderNumber}
         description={`Placed ${dateTime(order.placedAt)} by ${order.customerName}.`}
         meta={
@@ -128,15 +128,15 @@ export default async function OrderDetailPage({
         }
       />
 
-      <div className="grid grid-cols-1 gap-6 px-4 py-6 md:px-8 lg:grid-cols-3">
+      <div className="page-body grid grid-cols-1 gap-5 md:gap-6 lg:grid-cols-3">
         {/* ---- the lines ------------------------------------------------ */}
-        <div className="space-y-6 lg:col-span-2">
+        <div className="space-y-5 md:space-y-6 lg:col-span-2">
           <Panel
             title="Items"
-            description="Frozen at checkout â€” a later catalogue change cannot rewrite this."
+            description="Frozen at checkout — a later catalogue change cannot rewrite this."
             flush
           >
-            <div className="overflow-x-auto">
+            <div className="table-scroll">
               <table className="data-table">
                 <thead>
                   <tr>

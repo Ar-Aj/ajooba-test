@@ -64,7 +64,7 @@ export default async function CustomersPage({
   return (
     <>
       <PageHeader
-        eyebrow="Sell Â· Customers"
+        eyebrow="Commerce · Customers"
         title="Customers"
         description="Every customer account on the storefront. Search matches name, email and phone. This screen is read-only: an account's details can only be changed by its owner."
         meta={
@@ -76,26 +76,33 @@ export default async function CustomersPage({
           ) : null
         }
         actions={
-          <form action={adminPath('/customers')} method="get" className="flex items-center gap-2">
+          <form
+            action={adminPath('/customers')}
+            method="get"
+            className="flex w-full items-center gap-2 md:w-auto"
+          >
             <label htmlFor="customer-search" className="sr-only">
               Search customers
             </label>
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
-                strokeWidth={1.75}
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
               <input
                 id="customer-search"
                 name="search"
                 type="search"
+                enterKeyHint="search"
+                autoCapitalize="none"
+                autoCorrect="off"
                 defaultValue={search ?? ''}
                 placeholder="Name, email or phone"
-                className="field w-56 pl-8"
+                className="field w-full pl-9 sm:w-56"
               />
             </div>
-            <button type="submit" className="btn btn-secondary btn-sm">
+            <button type="submit" className="btn btn-secondary btn-sm shrink-0">
               Search
             </button>
           </form>
@@ -129,7 +136,34 @@ export default async function CustomersPage({
               />
             ) : (
               <>
-                <div className="overflow-x-auto">
+                {/* Mobile stacked customer cards */}
+                <ul className="divide-y divide-border md:hidden">
+                  {result.items.map((customer) => (
+                    <li key={customer.id} className="px-4 py-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[0.9375rem] font-medium text-ink-900">
+                            {customer.firstName} {customer.lastName}
+                          </p>
+                          <p className="truncate text-[0.8125rem] text-ink-400">{customer.email}</p>
+                        </div>
+                        <Status tone={customer.isActive ? 'active' : 'fault'}>
+                          {customer.isActive ? 'Active' : 'Disabled'}
+                        </Status>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-ink-600">
+                        <span className="tabular-nums">{customer.phone}</span>
+                        <span>Joined {relativeTime(customer.createdAt)}</span>
+                        <span>
+                          Seen {customer.lastLoginAt ? relativeTime(customer.lastLoginAt) : 'Never'}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Desktop table */}
+                <div className="table-scroll hidden md:block">
                   <table className="data-table">
                     <thead>
                       <tr>

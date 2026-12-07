@@ -229,6 +229,8 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -243,7 +245,23 @@
     font-weight: 400;
     line-height: 1.55;
     font-optical-sizing: auto;
+    overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
   }
 
   .tnum,
@@ -425,9 +443,11 @@
       box-shadow 220ms var(--ease-out-quiet);
   }
 
-  .joy-card-interactive:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-card-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .joy-card-interactive:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card-hover);
+    }
   }
 
   /* Deep statement panel: flat with ZERO outer shadow per Joy rules */
@@ -472,8 +492,10 @@
     transition: background-color 150ms ease;
   }
 
-  .data-table tbody tr:hover {
-    background-color: var(--color-panel-100);
+  @media (hover: hover) and (pointer: fine) {
+    .data-table tbody tr:hover {
+      background-color: var(--color-panel-100);
+    }
   }
 
   .data-table tbody tr:last-child td {
@@ -482,6 +504,8 @@
 
   .table-scroll {
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -536,12 +560,19 @@
     transition: width 180ms var(--ease-out-quiet);
   }
 
-  .link-underline:hover::after,
+  @media (hover: hover) and (pointer: fine) {
+    .link-underline:hover::after,
+    .link-underline[aria-current='page']::after {
+      width: 100%;
+    }
+  }
+
   .link-underline[aria-current='page']::after {
     width: 100%;
   }
 
   .scrollbar-soft {
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--color-ink-200) transparent;
   }
@@ -564,27 +595,35 @@
     display: none;
   }
 
-  /* ---- Forms: subtle fill, crisp focus ring ----------------------------- */
+  /* ---- Forms: 16px floor prevents iOS focus zoom ------------------------ */
   .field {
-    height: 2.875rem;
+    height: 3rem;
     width: 100%;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background-color: #ffffff;
     padding-inline: 0.9375rem;
-    font-size: 0.9375rem;
+    font-size: 1rem;
     color: var(--color-ink-900);
     transition:
       border-color 150ms ease,
       box-shadow 150ms ease;
   }
 
+  @media (min-width: 768px) {
+    .field {
+      height: 2.875rem;
+    }
+  }
+
   .field::placeholder {
     color: var(--color-ink-400);
   }
 
-  .field:hover {
-    border-color: var(--color-ink-300);
+  @media (hover: hover) and (pointer: fine) {
+    .field:hover {
+      border-color: var(--color-ink-300);
+    }
   }
 
   .field:focus {
@@ -626,13 +665,13 @@
     border-radius: 4px;
   }
 
-  /* ---- Minimalist Buttons: calm, flat on primary dark, zero glow -------- */
+  /* ---- Minimalist Buttons: 44px+ touch height on phone, gated hover ----- */
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    height: 2.875rem;
+    height: 3rem;
     padding-inline: 1.25rem;
     border: 1px solid transparent;
     border-radius: var(--radius-md);
@@ -643,18 +682,20 @@
     -webkit-user-select: none;
     user-select: none;
     transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease,
-      transform 120ms ease;
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      transform 110ms ease;
   }
 
-  .btn:hover:not(:disabled) {
-    transform: translateY(-1px);
+  @media (min-width: 768px) {
+    .btn {
+      height: 2.875rem;
+    }
   }
 
   .btn:active:not(:disabled) {
-    transform: scale(0.985);
+    transform: scale(0.975);
   }
 
   .btn:disabled {
@@ -667,10 +708,6 @@
     color: #ffffff;
   }
 
-  .btn-primary:hover:not(:disabled) {
-    background-color: var(--color-ink-800);
-  }
-
   .btn-primary:active:not(:disabled) {
     background-color: var(--color-ink-950);
   }
@@ -681,19 +718,16 @@
     color: var(--color-ink-800);
   }
 
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--color-rose-50);
-    border-color: var(--color-rose-200);
-    color: var(--color-rose-800);
+  .btn-secondary:active:not(:disabled) {
+    background-color: var(--color-rose-100);
   }
 
   .btn-quiet {
     color: var(--color-ink-500);
   }
 
-  .btn-quiet:hover:not(:disabled) {
-    background-color: var(--color-panel-100);
-    color: var(--color-ink-900);
+  .btn-quiet:active:not(:disabled) {
+    background-color: var(--color-panel-200);
   }
 
   .btn-danger {
@@ -702,16 +736,49 @@
     color: var(--color-claret-600);
   }
 
-  .btn-danger:hover:not(:disabled) {
-    background-color: var(--color-claret-600);
-    border-color: var(--color-claret-600);
-    color: #ffffff;
+  .btn-danger:active:not(:disabled) {
+    background-color: var(--color-claret-50);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--color-ink-800);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--color-rose-50);
+      border-color: var(--color-rose-200);
+      color: var(--color-rose-800);
+    }
+
+    .btn-quiet:hover:not(:disabled) {
+      background-color: var(--color-panel-100);
+      color: var(--color-ink-900);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: var(--color-claret-600);
+      border-color: var(--color-claret-600);
+      color: #ffffff;
+    }
   }
 
   .btn-sm {
-    height: 2.375rem;
+    min-height: 2.75rem;
+    height: 2.75rem;
     padding-inline: 0.9375rem;
     font-size: 0.875rem;
+  }
+
+  @media (min-width: 768px) {
+    .btn-sm {
+      min-height: 2.375rem;
+      height: 2.375rem;
+    }
   }
 
   .btn-icon {
@@ -738,12 +805,12 @@
     background-color: #ffffff;
   }
 
-  /* ---- Page shell ------------------------------------------------------- */
+  /* ---- Page shell (safe bottom clearance on phones) --------------------- */
   .page-body {
     width: 100%;
     max-width: var(--container-page);
     margin-inline: auto;
-    padding: 1.5rem 1.25rem 3.5rem;
+    padding: 1.25rem 1rem calc(3.5rem + env(safe-area-inset-bottom, 0px));
   }
 
   @media (min-width: 768px) {

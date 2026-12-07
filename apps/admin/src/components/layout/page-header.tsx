@@ -22,8 +22,8 @@ export function PageHeader({
 }) {
   return (
     <header className={cn('bg-white', className)}>
-      <div className="container-page pb-2 pt-7 md:pb-3 md:pt-9">
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
+      <div className="container-page pb-2 pt-5 md:pb-3 md:pt-9">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
           <div className="min-w-0">
             {eyebrow ? <p className="label-cap mb-1.5">{eyebrow}</p> : null}
             <h1 className="step-lg text-ink-900">{title}</h1>
@@ -33,7 +33,7 @@ export function PageHeader({
               </p>
             ) : null}
             {meta ? (
-              <div className="mt-5 flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-border pt-4">
+              <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:flex sm:flex-wrap sm:items-center sm:gap-x-8">
                 {meta}
               </div>
             ) : null}
@@ -193,17 +193,17 @@ export function WindowTabs({
   hrefFor: (days: number) => string;
 }) {
   return (
-    <div className="inline-flex rounded-[12px] bg-cream-50 p-1">
+    <div className="grid w-full grid-cols-3 rounded-[12px] bg-cream-50 p-1 sm:inline-flex sm:w-auto">
       {windows.map((window) => (
         <a
           key={window.days}
           href={hrefFor(window.days)}
           aria-current={window.days === active ? 'page' : undefined}
           className={cn(
-            'btn-press rounded-[9px] px-3.5 py-1.5 text-[0.875rem]',
+            'btn-press flex min-h-10 items-center justify-center rounded-[9px] px-3 py-1.5 text-center text-[0.875rem] sm:px-3.5',
             window.days === active
               ? 'bg-white font-medium text-ink-900 shadow-[var(--shadow-card)]'
-              : 'font-normal text-ink-500 hover:text-ink-900',
+              : 'font-normal text-ink-500 active:bg-white/60 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-900',
           )}
         >
           {window.label}

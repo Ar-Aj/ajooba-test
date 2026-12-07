@@ -158,10 +158,10 @@ function NavList({
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex h-10.5 items-center gap-3 rounded-[12px] px-3 text-[0.9375rem] transition-all duration-150',
+                      'btn-press flex min-h-11 items-center gap-3 rounded-[12px] px-3 py-2 text-[0.9375rem] transition-all duration-150',
                       active
                         ? 'bg-white font-medium text-ink-900 shadow-[var(--shadow-card)]'
-                        : 'font-normal text-ink-500 hover:bg-black/[0.03] hover:text-ink-900',
+                        : 'font-normal text-ink-500 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/[0.03] [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-900 active:bg-black/[0.05]',
                     )}
                   >
                     <Icon
@@ -297,14 +297,14 @@ export function AdminShell({
 
         {/* ---- Main white canvas ------------------------------------------- */}
         <div className="min-w-0 bg-white">
-          {/* Mobile top bar */}
-          <div className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-white/95 px-3 backdrop-blur-sm lg:hidden">
+          {/* Mobile top bar (44px+ targets, notch safe area) */}
+          <div className="sticky top-0 z-30 flex min-h-14 items-center gap-1.5 border-b border-border bg-white/95 px-2.5 pt-[env(safe-area-inset-top,0px)] backdrop-blur-sm lg:hidden">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation"
               aria-expanded={mobileOpen}
-              className="btn-press flex h-10 w-10 items-center justify-center rounded-[12px] text-ink-700 hover:bg-cream-50"
+              className="btn-press flex h-11 w-11 items-center justify-center rounded-[12px] text-ink-700 active:bg-cream-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-cream-50"
             >
               <Menu className="h-5 w-5" strokeWidth={1.5} />
             </button>
@@ -316,7 +316,7 @@ export function AdminShell({
               target="_blank"
               rel="noreferrer"
               aria-label="Open the storefront in a new tab"
-              className="btn-press flex h-10 w-10 items-center justify-center rounded-[12px] text-ink-500 hover:bg-cream-50 hover:text-ink-900"
+              className="btn-press flex h-11 w-11 items-center justify-center rounded-[12px] text-ink-500 active:bg-cream-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-cream-50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-900"
             >
               <ExternalLink className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.5} />
             </a>
@@ -325,7 +325,7 @@ export function AdminShell({
                 type="submit"
                 aria-label="Sign out"
                 title="Sign out"
-                className="btn-press flex h-10 w-10 items-center justify-center rounded-[12px] text-ink-500 hover:bg-cream-50 hover:text-ink-900"
+                className="btn-press flex h-11 w-11 items-center justify-center rounded-[12px] text-ink-500 active:bg-cream-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-cream-50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-900"
               >
                 <LogOut className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.5} />
               </button>
@@ -354,14 +354,14 @@ export function AdminShell({
             onClick={() => setMobileOpen(false)}
             className="absolute inset-0 bg-ink-950/35 backdrop-blur-[2px]"
           />
-          <div className="absolute inset-y-0 left-0 flex w-[18.5rem] max-w-[85vw] flex-col bg-cream-50 shadow-[var(--shadow-elevated)]">
+          <div className="absolute inset-y-0 left-0 flex h-dvh w-[18.5rem] max-w-[85vw] flex-col bg-cream-50 pt-[env(safe-area-inset-top,0px)] shadow-[var(--shadow-elevated)]">
             <div className="flex h-16 shrink-0 items-center justify-between pl-6 pr-3">
               <Wordmark />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close navigation"
-                className="btn-press flex h-10 w-10 items-center justify-center rounded-[12px] text-ink-500 hover:bg-black/[0.04] hover:text-ink-900"
+                className="btn-press flex h-11 w-11 items-center justify-center rounded-[12px] text-ink-500 active:bg-black/[0.06]"
               >
                 <X className="h-5 w-5" strokeWidth={1.5} />
               </button>
@@ -369,14 +369,14 @@ export function AdminShell({
 
             <NavList groups={groups} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
 
-            <div className="shrink-0 border-t border-border p-4">
+            <div className="shrink-0 border-t border-border px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
               {admin ? (
                 <p className="truncate px-2.5 pb-2 text-[0.75rem] text-ink-400">{admin.email}</p>
               ) : null}
               <form action={adminPath('/api/admin/logout')} method="post">
                 <button
                   type="submit"
-                  className="flex h-10.5 w-full items-center gap-3 rounded-[12px] px-2.5 text-left text-[0.9375rem] text-ink-600 transition-colors hover:bg-black/[0.04] hover:text-ink-900"
+                  className="btn-press flex min-h-11 w-full items-center gap-3 rounded-[12px] px-2.5 text-left text-[0.9375rem] text-ink-600 transition-colors active:bg-black/[0.05]"
                 >
                   <LogOut className="h-[1rem] w-[1rem] shrink-0 text-ink-400" strokeWidth={1.5} />
                   Sign out
