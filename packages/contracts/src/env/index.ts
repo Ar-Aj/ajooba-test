@@ -191,6 +191,14 @@ export const apiEnvSchema = z
      */
     SHIPROCKET_WEBHOOK_SECRET: blankToUndefined(z.string().min(1)),
 
+    /**
+     * Automatically confirm eligible orders and book Shiprocket pickup & drop
+     * right after checkout (COD) or payment capture (Razorpay). Enabled by
+     * default whenever Shiprocket credentials & pickup location exist; set to
+     * `'false'` to revert to manual admin booking.
+     */
+    SHIPROCKET_AUTO_FULFILL: blankToUndefined(z.enum(['true', 'false'])),
+
     /** Log level for pino. */
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 

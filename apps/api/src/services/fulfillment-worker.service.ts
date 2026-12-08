@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../config/logger.js';
+import { OrderModel } from '../models/order.model.js';
 import { ShipmentModel } from '../models/shipment.model.js';
 import { isEmailJsConfigured } from './emailjs.service.js';
 import { dispatchPending } from './notification.service.js';
-import { isShiprocketConfigured } from './shiprocket.service.js';
-import { refreshShipmentTracking } from './shipping.service.js';
+import { isShiprocketAutoFulfillEnabled, isShiprocketConfigured } from './shiprocket.service.js';
+import { autoFulfillOrderWithShiprocket, refreshShipmentTracking } from './shipping.service.js';
 
 interface Lease {
   _id: string;
@@ -46,6 +47,7 @@ async function withLease(key: string, duration: number, action: () => Promise<vo
 export function startFulfillmentWorker(): () => void {
   let running = false;
   let nextTrackingAt = 0;
+  let nextAutoShipAt = 0;
   const timer = setInterval(() => {
     if (running) return;
     running = true;
@@ -54,6 +56,28 @@ export function startFulfillmentWorker(): () => void {
       jobs.push(
         withLease('emailjs-dispatch', 45_000, async () => {
           await dispatchPending(1, 'emailjs');
+        }),
+      );
+    }
+    if (isShiprocketAutoFulfillEnabled() && Date.now() >= nextAutoShipAt) {
+      nextAutoShipAt = Date.now() + 10_000;
+      jobs.push(
+        withLease('shiprocket-auto-fulfill', 45_000, async () => {
+          const now = Date.now();
+          const eligibleBefore = new Date(now - 15_000);
+          const windowStart = new Date(now - 24 * 60 * 60 * 1000);
+          const pendingOrder = await OrderModel.findOne({
+            status: 'placed',
+            $or: [{ paymentMethod: 'cod' }, { paymentStatus: 'paid' }],
+            autoFulfillmentAttemptedAt: null,
+            createdAt: { $gte: windowStart, $lte: eligibleBefore },
+          })
+            .sort({ createdAt: 1 })
+            .select('_id')
+            .lean<{ _id: mongoose.Types.ObjectId } | null>();
+          if (pendingOrder) {
+            await autoFulfillOrderWithShiprocket(String(pendingOrder._id));
+          }
         }),
       );
     }

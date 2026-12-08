@@ -22,6 +22,7 @@ import {
   findShiprocketBooking,
   generateShiprocketLabel,
   generateShiprocketManifest,
+  isShiprocketAutoFulfillEnabled,
   isShiprocketConfigured,
   isShiprocketWebhookConfigured,
   requestShiprocketPickup,
@@ -233,6 +234,7 @@ interface OrderDoc {
     postalCode: string;
     country: string;
   };
+  placedAt?: Date;
 }
 
 /** Project a lean order document into the public `Order` shape. */
@@ -270,7 +272,7 @@ function mapOrderDoc(doc: OrderDoc): Order {
     billingAddress: doc.billingAddress,
     paymentRef: null,
     paymentMethod: doc.paymentMethod as Order['paymentMethod'],
-    placedAt: new Date().toISOString(),
+    placedAt: doc.placedAt ? new Date(doc.placedAt).toISOString() : new Date().toISOString(),
     deliveredAt: null,
     cancelledAt: null,
     createdAt: new Date().toISOString(),
@@ -545,6 +547,7 @@ export async function assignAwbAndGenerateLabel(input: {
   courierId?: number | null;
   actorEmail?: string;
   actorId?: string | null;
+  allowLabelFailure?: boolean;
 }): Promise<Shipment> {
   const shipment = await ShipmentModel.findById(input.shipmentId).lean<ShipmentDoc | null>();
   if (!shipment) {
@@ -565,6 +568,11 @@ export async function assignAwbAndGenerateLabel(input: {
         shipmentId: shipment.providerShipmentId,
         courierId: input.courierId ?? shiprocketCourierId(),
       });
+  const fallbackTrackingUrl =
+    !shipment.trackingUrl && awb.awb_code
+      ? `https://shiprocket.co/tracking/${encodeURIComponent(awb.awb_code)}`
+      : null;
+
   if (awb.awb_code)
     await ShipmentModel.updateOne(
       { _id: shipment._id, status: { $in: ['created', 'awb_assigned'] } },
@@ -573,6 +581,8 @@ export async function assignAwbAndGenerateLabel(input: {
           status: 'awb_assigned',
           awbCode: awb.awb_code,
           ...(awb.courier_name ? { courierName: awb.courier_name } : {}),
+          ...(awb.courier_id ? { courierId: awb.courier_id } : {}),
+          ...(fallbackTrackingUrl ? { trackingUrl: fallbackTrackingUrl } : {}),
         },
       },
     );
@@ -581,14 +591,19 @@ export async function assignAwbAndGenerateLabel(input: {
 
   // A label needs an AWB, and the provider rejects the request without one.
   if (awb.awb_code && !labelUrl) {
-    const label = await generateShiprocketLabel(shipment.providerShipmentId);
-    labelUrl = label.label_url ?? labelUrl;
+    try {
+      const label = await generateShiprocketLabel(shipment.providerShipmentId);
+      labelUrl = label.label_url ?? labelUrl;
+    } catch (labelError) {
+      if (!input.allowLabelFailure) {
+        throw labelError;
+      }
+      logger.warn(
+        { shipmentId: shipment._id.toString(), err: labelError instanceof Error ? labelError.message : String(labelError) },
+        'Label generation failed after AWB assignment; continuing pickup flow',
+      );
+    }
   }
-
-  const fallbackTrackingUrl =
-    !shipment.trackingUrl && awb.awb_code
-      ? `https://shiprocket.co/tracking/${encodeURIComponent(awb.awb_code)}`
-      : null;
 
   const updated = await ShipmentModel.findOneAndUpdate(
     { _id: shipment._id, status: { $in: ['created', 'awb_assigned'] } },
@@ -632,6 +647,7 @@ export async function requestPickup(input: {
   shipmentId: string;
   actorEmail?: string;
   actorId?: string | null;
+  allowWithoutLabel?: boolean;
 }): Promise<Shipment> {
   const shipment = await ShipmentModel.findById(input.shipmentId).lean<ShipmentDoc | null>();
   if (!shipment) {
@@ -645,15 +661,17 @@ export async function requestPickup(input: {
   if (shipment.pickupRequestedAt) return mapShipment(shipment);
   if (!shipment.awbCode || shipment.status !== 'awb_assigned')
     throw new ConflictError('Generate the label before requesting pickup.');
-  if (!shipment.labelUrl) throw new ConflictError('Generate the label before requesting pickup.');
+  if (!input.allowWithoutLabel && !shipment.labelUrl)
+    throw new ConflictError('Generate the label before requesting pickup.');
   const claim = await ShipmentModel.updateOne(
     { _id: shipment._id, status: 'awb_assigned', pickupRequestedAt: null, pickupAttemptedAt: null },
     { $set: { pickupAttemptedAt: new Date() } },
   );
   if (!claim.modifiedCount)
     throw new ConflictError('Pickup already requested or awaiting verification in Shiprocket.');
+  let pickupResult: Awaited<ReturnType<typeof requestShiprocketPickup>>;
   try {
-    await requestShiprocketPickup(shipment.providerShipmentId);
+    pickupResult = await requestShiprocketPickup(shipment.providerShipmentId);
   } catch (error) {
     const rejected = error instanceof ShiprocketApiError && !error.retryable;
     await ShipmentModel.updateOne(
@@ -670,10 +688,23 @@ export async function requestPickup(input: {
     throw error;
   }
 
+  const scheduledDate = pickupResult.pickup_scheduled_date ?? pickupResult.pickup_date ?? null;
+  const trackingStatusUpdate = !shipment.trackingStatus
+    ? {
+        trackingStatus: scheduledDate
+          ? `Pickup scheduled (${scheduledDate})`
+          : 'Pickup scheduled',
+      }
+    : {};
+
   const updated = await ShipmentModel.findByIdAndUpdate(
     shipment._id,
     {
-      $set: { pickupRequestedAt: new Date(), failureReason: null },
+      $set: {
+        pickupRequestedAt: new Date(),
+        ...trackingStatusUpdate,
+        failureReason: null,
+      },
       $unset: { pickupAttemptedAt: 1 },
     },
     { returnDocument: 'after' },
@@ -687,11 +718,186 @@ export async function requestPickup(input: {
     entity: 'shipment',
     entityId: shipment._id.toString(),
     summary: `Courier pickup requested for order ${shipment.orderNumber}.`,
-    changes: {},
+    changes: scheduledDate ? { pickupScheduledDate: scheduledDate } : {},
     ip: null,
   });
 
   return mapShipment(updated ?? shipment);
+}
+
+/**
+ * Automatically confirm a customer order and book its full Shiprocket
+ * pickup + drop workflow (Create Order -> Assign AWB & Label -> Schedule Pickup)
+ * plus customer and operations notifications.
+ *
+ * Safe to invoke repeatedly or concurrently: an atomic Mongo claim on
+ * `autoFulfillmentAttemptedAt` ensures at-most-once automatic dispatch per
+ * order, and any provider error is recorded rather than thrown so customer
+ * checkout / payment settlement is never broken by a carrier glitch.
+ */
+export async function autoFulfillOrderWithShiprocket(orderId: string): Promise<void> {
+  if (!isShiprocketAutoFulfillEnabled() || !Types.ObjectId.isValid(orderId)) {
+    return;
+  }
+
+  const order = await OrderModel.findById(orderId)
+    .select('orderNumber status paymentMethod paymentStatus autoFulfillmentAttemptedAt')
+    .lean<{
+      _id: Types.ObjectId;
+      orderNumber: string;
+      status: string;
+      paymentMethod: string;
+      paymentStatus: string;
+      autoFulfillmentAttemptedAt?: Date | null;
+    } | null>();
+
+  if (!order) {
+    return;
+  }
+  if (['cancelled', 'completed', 'shipped'].includes(order.status)) {
+    return;
+  }
+  if (order.paymentMethod !== 'cod' && order.paymentStatus !== 'paid') {
+    return;
+  }
+
+  const claim = await OrderModel.updateOne(
+    {
+      _id: order._id,
+      status: { $in: ['placed', 'processing'] },
+      autoFulfillmentAttemptedAt: null,
+    },
+    { $set: { autoFulfillmentAttemptedAt: new Date() } },
+  );
+  if (!claim.modifiedCount) {
+    return;
+  }
+
+  const confirmed = await OrderModel.updateOne(
+    { _id: order._id, status: 'placed' },
+    {
+      $set: {
+        status: 'processing',
+        confirmedAt: new Date(),
+        confirmedBy: 'system',
+        notes: 'Auto-confirmed for immediate Shiprocket pickup & drop booking.',
+      },
+    },
+  );
+  if (confirmed.modifiedCount > 0) {
+    await writeAuditLog({
+      actorId: null,
+      actorEmail: 'auto-fulfillment@system',
+      actorRole: 'system',
+      action: 'status-change',
+      entity: 'order',
+      entityId: orderId,
+      summary: `Order ${order.orderNumber} auto-confirmed for Shiprocket fulfillment.`,
+      changes: { from: 'placed', to: 'processing' },
+      ip: null,
+    });
+  }
+
+  let shipment: Shipment | null = await getShipmentForOrder(orderId);
+  if (shipment && ['cancelled', 'failed'].includes(shipment.status)) {
+    shipment = null;
+  }
+
+  let failureReason: string | null = null;
+
+  try {
+    if (!shipment) {
+      shipment = await createShipment({
+        orderId,
+        actorEmail: 'auto-fulfillment@system',
+        actorId: null,
+        note: 'Auto-booked Shiprocket pickup & drop at checkout',
+      });
+    }
+
+    if (
+      shipment.provider === 'shiprocket' &&
+      shipment.providerShipmentId &&
+      (shipment.status === 'created' || !shipment.awbCode || !shipment.labelUrl)
+    ) {
+      shipment = await assignAwbAndGenerateLabel({
+        shipmentId: shipment.id,
+        actorEmail: 'auto-fulfillment@system',
+        actorId: null,
+        allowLabelFailure: true,
+      });
+    }
+
+    if (
+      shipment.provider === 'shiprocket' &&
+      shipment.providerShipmentId &&
+      shipment.awbCode &&
+      shipment.status === 'awb_assigned' &&
+      !shipment.pickupRequestedAt
+    ) {
+      shipment = await requestPickup({
+        shipmentId: shipment.id,
+        actorEmail: 'auto-fulfillment@system',
+        actorId: null,
+        allowWithoutLabel: true,
+      });
+    }
+  } catch (error) {
+    failureReason =
+      error instanceof ShiprocketApiError
+        ? error.message
+        : error instanceof Error
+          ? error.message
+          : 'Shiprocket auto-booking failed.';
+    logger.warn(
+      { orderId, orderNumber: order.orderNumber, err: failureReason },
+      'Automatic Shiprocket fulfillment did not complete all steps',
+    );
+    const latest = await getShipmentForOrder(orderId).catch(() => null);
+    if (latest) {
+      if (!latest.failureReason) {
+        await ShipmentModel.updateOne(
+          { _id: latest.id },
+          { $set: { failureReason: failureReason.slice(0, 300) } },
+        ).catch(() => {});
+      }
+      shipment = { ...latest, failureReason: latest.failureReason ?? failureReason.slice(0, 300) };
+    }
+  }
+
+  try {
+    const { mapOrder } = await import('./order.service.js');
+    const { notifyOrderEvent, notifyOperationsShiprocketFailure, renderOrderProgress } =
+      await import('./notification.service.js');
+    const latestOrder = await OrderModel.findById(order._id).lean<
+      Parameters<typeof mapOrder>[0] | null
+    >();
+    if (!latestOrder) {
+      return;
+    }
+
+    if (shipment && shipment.provider === 'shiprocket' && !['failed', 'cancelled'].includes(shipment.status)) {
+      const projected = mapOrder(latestOrder);
+      await notifyOrderEvent({
+        template: 'order-accepted',
+        orderId: latestOrder._id,
+        orderNumber: projected.orderNumber,
+        to: projected.customerEmail,
+        rendered: renderOrderProgress(projected, 'order-accepted', shipment),
+      });
+    } else {
+      await notifyOperationsShiprocketFailure(
+        latestOrder._id,
+        latestOrder.orderNumber,
+        failureReason ?? shipment?.failureReason ?? 'Shiprocket rejected the automatic booking.',
+      );
+    }
+  } catch (error) {
+    logger.warn(
+      { orderId, err: error instanceof Error ? error.message : String(error) },
+      'Shiprocket auto-fulfillment completed but notifications could not be queued',
+    );
+  }
 }
 
 /* -------------------------------------------------------------------------- */

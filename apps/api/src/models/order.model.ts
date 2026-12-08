@@ -102,6 +102,7 @@ const orderSchema = new Schema(
     confirmedAt: { type: Date },
     confirmedBy: { type: String },
     shipmentBooking: { type: Date },
+    autoFulfillmentAttemptedAt: { type: Date },
     placedAt: { type: Date, required: true, default: Date.now },
     deliveredAt: { type: Date },
     cancelledAt: { type: Date },

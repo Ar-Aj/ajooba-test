@@ -293,6 +293,11 @@ checkoutRouter.post(
       // The cart is emptied only after the order exists.
       await deleteCart({ customerId: principal.id });
 
+      if (order.paymentMethod === 'cod') {
+        const { autoFulfillOrderWithShiprocket } = await import('../services/shipping.service.js');
+        await autoFulfillOrderWithShiprocket(order.id).catch(() => {});
+      }
+
       sendSuccess(res, order, getRequestId(req), 201);
     } catch (error) {
       next(error);

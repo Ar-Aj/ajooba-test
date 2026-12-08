@@ -141,7 +141,10 @@ export function OrderDetailClient() {
           <div className="mt-5 rounded-xl border border-ink-200 px-4 py-3">
             <h2 className="font-medium">Shipment tracking</h2>
             <p className="step-sm mt-1 text-ink-600">
-              {shipment.courierName ?? 'Courier'} · {shipment.status.replaceAll('_', ' ')}
+              {shipment.courierName ?? 'Courier'} ·{' '}
+              {shipment.status === 'awb_assigned'
+                ? 'Pickup scheduled'
+                : shipment.status.replaceAll('_', ' ')}
             </p>
             {shipment.awbCode && (
               <p className="step-sm text-ink-600">Tracking number {shipment.awbCode}</p>

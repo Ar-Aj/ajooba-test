@@ -9,10 +9,10 @@ import { cn } from '@/lib/format';
 import { adminPath } from '@/lib/public-path';
 
 const measurements = [
-  { name: 'weight', label: 'Weight (kg)', minimum: 0.01, maximum: 100, step: 0.01 },
-  { name: 'length', label: 'Length (cm)', minimum: 0.6, maximum: 200, step: 0.1 },
-  { name: 'breadth', label: 'Width (cm)', minimum: 0.6, maximum: 200, step: 0.1 },
-  { name: 'height', label: 'Height (cm)', minimum: 0.6, maximum: 200, step: 0.1 },
+  { name: 'weight', label: 'Weight (kg)', minimum: 0.01, maximum: 100, step: 0.01, defaultValue: 0.8 },
+  { name: 'length', label: 'Length (cm)', minimum: 0.6, maximum: 200, step: 0.1, defaultValue: 30 },
+  { name: 'breadth', label: 'Width (cm)', minimum: 0.6, maximum: 200, step: 0.1, defaultValue: 20 },
+  { name: 'height', label: 'Height (cm)', minimum: 0.6, maximum: 200, step: 0.1, defaultValue: 12 },
 ] as const;
 
 type Action = 'create' | 'awb' | 'pickup' | 'manifest' | 'refresh' | 'cancel';
@@ -402,7 +402,7 @@ export function ShipmentControl({
             ))}
           </div>
           <p className="text-sm text-ink-600">
-            Confirm the order above first to unlock Shiprocket booking for this delivery.
+            Awaiting payment settlement or manual confirmation above before Shiprocket booking.
           </p>
         </div>
       )}
@@ -426,13 +426,14 @@ export function ShipmentControl({
 
             {method === 'shiprocket' ? (
               <>
-                {measurements.map(({ name, label: fieldLabel, minimum, maximum, step }) => (
+                {measurements.map(({ name, label: fieldLabel, minimum, maximum, step, defaultValue }) => (
                   <label key={name} className="block text-sm text-ink-700">
                     {fieldLabel}
                     <input
                       name={name}
                       type="number"
                       required
+                      defaultValue={defaultValue}
                       min={minimum}
                       max={maximum}
                       step={step}

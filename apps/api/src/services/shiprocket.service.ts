@@ -85,6 +85,21 @@ export function isShiprocketConfigured(): boolean {
   return Boolean(shiprocketApiEmail() && shiprocketApiPassword());
 }
 
+/**
+ * Should eligible customer orders automatically be confirmed and booked with
+ * Shiprocket (create order, AWB/label, and pickup request)?
+ *
+ * Defaults to enabled whenever Shiprocket credentials and pickup location are
+ * configured; set `SHIPROCKET_AUTO_FULFILL=false` to force manual booking.
+ */
+export function isShiprocketAutoFulfillEnabled(): boolean {
+  return (
+    readProviderSetting('SHIPROCKET_AUTO_FULFILL') !== 'false' &&
+    isShiprocketConfigured() &&
+    Boolean(shiprocketPickupLocation())
+  );
+}
+
 /** The API-user email. */
 export function shiprocketApiEmail(): string | undefined {
   return readProviderSetting('SHIPROCKET_API_EMAIL');
@@ -710,8 +725,15 @@ export async function generateShiprocketLabel(
  * The AWB must already be assigned; the provider rejects a pickup request
  * for a shipment that has no waybill.
  */
-export async function requestShiprocketPickup(shipmentId: string): Promise<unknown> {
-  const result = await request<{ pickup_status?: number }>(
+export interface ShiprocketPickupResult {
+  readonly pickup_status?: number;
+  readonly pickup_scheduled_date?: string | null;
+  readonly pickup_date?: string | null;
+  readonly pickup_token_number?: string | null;
+}
+
+export async function requestShiprocketPickup(shipmentId: string): Promise<ShiprocketPickupResult> {
+  const result = await request<ShiprocketPickupResult>(
     'POST',
     '/v1/external/courier/generate/pickup',
     {
@@ -721,7 +743,7 @@ export async function requestShiprocketPickup(shipmentId: string): Promise<unkno
   if (result?.pickup_status === 0) {
     throw new ShiprocketApiError('Shiprocket did not schedule the pickup.', 422, null, false);
   }
-  return result;
+  return result ?? {};
 }
 
 export async function generateShiprocketManifest(shipmentId: string): Promise<string> {

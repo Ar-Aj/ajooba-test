@@ -604,6 +604,7 @@ async function handlePaymentEvent(
         providerPaymentId,
         eventPayment.method ?? null,
         amountRupees,
+        { deferShipping: true },
       );
 
       return {

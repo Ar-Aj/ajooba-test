@@ -274,7 +274,11 @@ export function OrderListClient() {
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 bg-cream-50 px-3 py-2 text-xs text-ink-700">
                 <span>
                   {shipment.courierName ?? 'Shiprocket'} ·{' '}
-                  <span className="font-medium">{shipment.status.replaceAll('_', ' ')}</span>
+                  <span className="font-medium">
+                    {shipment.status === 'awb_assigned'
+                      ? 'Pickup scheduled'
+                      : shipment.status.replaceAll('_', ' ')}
+                  </span>
                   {shipment.awbCode ? (
                     <span className="tnum ml-2 text-ink-500">AWB {shipment.awbCode}</span>
                   ) : null}

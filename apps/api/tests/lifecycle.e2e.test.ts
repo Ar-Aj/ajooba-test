@@ -73,6 +73,7 @@ function withProviders(overrides: Record<string, string | undefined> = {}): void
     'SHIPROCKET_PICKUP_LOCATION',
     'SHIPROCKET_COURIER_ID',
     'SHIPROCKET_WEBHOOK_SECRET',
+    'SHIPROCKET_AUTO_FULFILL',
   ];
 
   for (const key of keys) {
@@ -94,6 +95,7 @@ function withProviders(overrides: Record<string, string | undefined> = {}): void
     SHIPROCKET_PICKUP_LOCATION: 'Primary Warehouse',
     SHIPROCKET_COURIER_ID: '9',
     SHIPROCKET_WEBHOOK_SECRET: SR_WEBHOOK_SECRET,
+    SHIPROCKET_AUTO_FULFILL: 'false',
     ...overrides,
   };
 

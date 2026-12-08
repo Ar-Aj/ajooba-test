@@ -462,6 +462,7 @@ export async function markPaymentCaptured(
   providerPaymentId: string,
   method: string | null,
   amountRupees: number,
+  options?: { deferShipping?: boolean },
 ): Promise<boolean> {
   const updated = await PaymentModel.findOneAndUpdate(
     { _id: paymentId, status: { $in: ['pending', 'failed'] } },
@@ -519,6 +520,23 @@ export async function markPaymentCaptured(
    *  propagate back and undo a capture that has already been applied.
    */
   await sendOrderConfirmation(updated.orderId);
+
+  const runAutoShiprocket = async () => {
+    try {
+      const { autoFulfillOrderWithShiprocket } = await import('./shipping.service.js');
+      await autoFulfillOrderWithShiprocket(updated.orderId.toString());
+    } catch {
+      // Logged cleanly inside autoFulfillOrderWithShiprocket; never break payment settlement.
+    }
+  };
+
+  if (options?.deferShipping) {
+    setImmediate(() => {
+      void runAutoShiprocket();
+    });
+  } else {
+    await runAutoShiprocket();
+  }
 
   return true;
 }

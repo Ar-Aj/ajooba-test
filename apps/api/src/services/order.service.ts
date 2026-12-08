@@ -971,9 +971,12 @@ async function notifyOrderStatusChange(
     const projected = mapOrder(order);
     let rendered;
     switch (template) {
-      case 'order-accepted':
-        rendered = renderOrderProgress(projected, template);
+      case 'order-accepted': {
+        const { getShipmentForOrder } = await import('./shipping.service.js');
+        const shipment = await getShipmentForOrder(projected.id).catch(() => null);
+        rendered = renderOrderProgress(projected, template, shipment ?? undefined);
         break;
+      }
       case 'order-delivered':
         rendered = renderOrderDelivered(projected);
         break;

@@ -48,6 +48,7 @@ const SHIPPING_ENV_KEYS = [
   'SHIPROCKET_PICKUP_LOCATION',
   'SHIPROCKET_COURIER_ID',
   'SHIPROCKET_WEBHOOK_SECRET',
+  'SHIPROCKET_AUTO_FULFILL',
 ];
 
 /**
@@ -70,6 +71,7 @@ function withShiprocket(overrides: Record<string, string | undefined> = {}): voi
     SHIPROCKET_PICKUP_LOCATION: 'Primary Warehouse',
     SHIPROCKET_COURIER_ID: '9',
     SHIPROCKET_WEBHOOK_SECRET: 'shiprocket-webhook-secret',
+    SHIPROCKET_AUTO_FULFILL: 'false',
     ...overrides,
   };
 

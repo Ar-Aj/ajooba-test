@@ -7,10 +7,15 @@ import {
   isRecipientAllowed,
   sendEmail,
 } from './resend.service.js';
-import { env } from '../config/env.js';
+import { env, readProviderSetting } from '../config/env.js';
 import { EmailJsError, isEmailJsConfigured, sendEmailJs } from './emailjs.service.js';
-import type { Order } from '@ajooba/contracts';
-import type { RenderedEmail } from './email-templates.js';
+import type { Order, Shipment } from '@ajooba/contracts';
+import {
+  escapeHtml,
+  formatAddress,
+  formatRupees,
+  type RenderedEmail,
+} from './email-templates.js';
 
 /**
  * Transactional email outbox.
@@ -564,11 +569,15 @@ async function reRender(template: string, logId: string): Promise<RenderedEmail 
   const projected = mapOrder(order);
 
   if (template.startsWith('operations-')) {
-    return renderOperationsEvent(projected, template.slice('operations-'.length));
+    return await renderOperationsEvent(projected, template.slice('operations-'.length));
   }
 
   switch (template) {
-    case 'order-accepted':
+    case 'order-accepted': {
+      const { getShipmentForOrder } = await import('./shipping.service.js');
+      const shipment = await getShipmentForOrder(projected.id).catch(() => null);
+      return renderOrderProgress(projected, template, shipment ?? undefined);
+    }
     case 'order-out-for-delivery':
     case 'order-delivery-exception':
       return renderOrderProgress(projected, template);
@@ -745,13 +754,71 @@ const progressCopy = {
     'The courier reported a delivery issue. See your order or contact us for help.',
 };
 
-export function renderOrderProgress(order: Order, event: keyof typeof progressCopy): RenderedEmail {
-  const text =
-    progressCopy[event] +
-    '\n\nView order ' +
-    order.orderNumber +
-    ': ' +
-    orderUrlFor(order.orderNumber);
+export function renderOrderProgress(
+  order: Order,
+  event: keyof typeof progressCopy,
+  shipment?: Shipment,
+): RenderedEmail {
+  const orderLink = orderUrlFor(order.orderNumber);
+  if (
+    event === 'order-accepted' &&
+    shipment &&
+    shipment.provider === 'shiprocket' &&
+    !['failed', 'cancelled'].includes(shipment.status)
+  ) {
+    const courierLabel = shipment.courierName ? ` via ${shipment.courierName}` : '';
+    const lead =
+      shipment.pickupRequestedAt && shipment.awbCode
+        ? `Your order ${order.orderNumber} is confirmed and scheduled for Shiprocket courier pickup${courierLabel}.`
+        : shipment.awbCode
+          ? `Your order ${order.orderNumber} is confirmed and assigned${courierLabel}.`
+          : `Your order ${order.orderNumber} is confirmed and booked with Shiprocket for dispatch.`;
+    const addressLines = formatAddress(order.shippingAddress);
+    const trackingUrl = shipment.trackingUrl?.startsWith('https://') ? shipment.trackingUrl : null;
+    const detailLines = [
+      lead,
+      '',
+      ...(shipment.courierName ? [`Courier: ${shipment.courierName}`] : []),
+      ...(shipment.awbCode ? [`Tracking number (AWB): ${shipment.awbCode}`] : []),
+      ...(shipment.trackingStatus
+        ? [`Status: ${shipment.trackingStatus}`]
+        : shipment.pickupRequestedAt
+          ? ['Status: Pickup scheduled']
+          : []),
+      ...(trackingUrl ? [`Track your parcel: ${trackingUrl}`] : []),
+      '',
+      'Drop / delivery address:',
+      ...addressLines,
+      '',
+      `View order ${order.orderNumber}: ${orderLink}`,
+    ];
+    const html = [
+      `<p>${escapeHtml(lead)}</p>`,
+      shipment.courierName ? `<p>Courier: <strong>${escapeHtml(shipment.courierName)}</strong></p>` : '',
+      shipment.awbCode
+        ? `<p>Tracking number (AWB): <strong>${escapeHtml(shipment.awbCode)}</strong></p>`
+        : '',
+      trackingUrl
+        ? `<p><a href="${escapeHtml(trackingUrl)}">Track your parcel</a></p>`
+        : '',
+      `<p><strong>Drop / delivery address:</strong><br>${addressLines.map(escapeHtml).join('<br>')}</p>`,
+      `<p><a href="${escapeHtml(orderLink)}">View order ${escapeHtml(order.orderNumber)}</a></p>`,
+    ]
+      .filter(Boolean)
+      .join('');
+
+    return {
+      subject:
+        shipment.pickupRequestedAt && shipment.awbCode
+          ? `Order ${order.orderNumber} confirmed — Pickup scheduled`
+          : `Update on order ${order.orderNumber}`,
+      text: detailLines.join('\n'),
+      html,
+      tag: event,
+    };
+  }
+
+  const text = progressCopy[event] + '\n\nView order ' + order.orderNumber + ': ' + orderLink;
   return {
     subject: 'Update on order ' + order.orderNumber,
     text,
@@ -768,23 +835,78 @@ const operationsCopy: Record<string, string> = {
   'order-delivery-exception': 'Delivery issue',
   'order-delivered': 'Order delivered',
   'order-cancelled': 'Order cancelled',
+  'shiprocket-failed': 'Action needed: Shiprocket booking failed',
   'return-acknowledged': 'Return requested',
   'return-approved': 'Return approved',
   'return-rejected': 'Return declined',
   'return-refunded': 'Refund settled',
 };
 
-function renderOperationsEvent(
-  order: Pick<Order, 'id' | 'orderNumber'>,
-  event: string,
-): RenderedEmail {
+async function renderOperationsEvent(order: Order, event: string): Promise<RenderedEmail> {
+  const adminUrl = `${env.ADMIN_PUBLIC_URL.replace(/\/$/, '')}/orders/${encodeURIComponent(order.id)}`;
+  const addressSummary = formatAddress(order.shippingAddress).join(', ');
+  const { getShipmentForOrder, shippingConfiguration } = await import('./shipping.service.js');
+  const shipment = await getShipmentForOrder(order.id).catch(() => null);
+  const pickupLocation = shippingConfiguration().pickupLocation ?? 'Configured Shiprocket pickup';
+
+  if (event === 'shiprocket-failed') {
+    const subject = `Action needed: Shiprocket booking failed · ${order.orderNumber}`;
+    const text = [
+      subject,
+      '',
+      `Order: ${order.orderNumber} (${order.paymentMethod === 'cod' ? 'COD' : 'Prepaid'} · ${formatRupees(order.totalAmount)})`,
+      `Customer: ${order.customerName} (${order.customerPhone})`,
+      `Drop address: ${order.shippingAddress.fullName}, ${addressSummary}`,
+      `Failure reason: ${shipment?.failureReason ?? 'Shiprocket rejected automatic booking.'}`,
+      '',
+      `Open the order in Admin to retry or book manually: ${adminUrl}`,
+    ].join('\n');
+    return {
+      subject,
+      text,
+      html: `<p>${escapeHtml(subject)}</p><p><a href="${escapeHtml(adminUrl)}">Open the order in Ajooba Admin</a>.</p>`,
+      tag: 'operations-' + event,
+    };
+  }
+
+  if (event === 'order-accepted' && shipment && shipment.provider === 'shiprocket') {
+    const hasPickup = Boolean(shipment.pickupRequestedAt);
+    const subject =
+      hasPickup && !shipment.failureReason
+        ? `Shiprocket pickup & drop booked · ${order.orderNumber}`
+        : shipment.failureReason
+          ? `Action needed: Shiprocket pickup/AWB · ${order.orderNumber}`
+          : `Shiprocket shipment booked · ${order.orderNumber}`;
+    const text = [
+      subject,
+      '',
+      `Order: ${order.orderNumber} (${order.paymentMethod === 'cod' ? 'COD' : 'Prepaid'} · ${formatRupees(order.totalAmount)})`,
+      `Pickup location: ${pickupLocation}`,
+      `Drop location: ${order.shippingAddress.fullName}, ${addressSummary} (${order.shippingAddress.phone || order.customerPhone})`,
+      ...(shipment.providerOrderId
+        ? [`Shiprocket Order ID: ${shipment.providerOrderId} | Shipment ID: ${shipment.providerShipmentId ?? '-'}`]
+        : []),
+      ...(shipment.courierName || shipment.awbCode
+        ? [`Courier: ${shipment.courierName ?? 'Auto'} | AWB: ${shipment.awbCode ?? 'Pending'}`]
+        : []),
+      `Pickup status: ${shipment.trackingStatus ?? (hasPickup ? 'Pickup scheduled' : 'Pending pickup')}`,
+      ...(shipment.failureReason ? [`Note: ${shipment.failureReason}`] : []),
+      ...(shipment.labelUrl ? [`Label PDF: ${shipment.labelUrl}`] : []),
+      ...(shipment.trackingUrl ? [`Track parcel: ${shipment.trackingUrl}`] : []),
+      '',
+      `Open the order in Admin: ${adminUrl}`,
+    ].join('\n');
+
+    return {
+      subject,
+      text,
+      html: `<p>${escapeHtml(subject)}</p><p><a href="${escapeHtml(adminUrl)}">Open the order in Ajooba Admin</a>.</p>`,
+      tag: 'operations-' + event,
+    };
+  }
+
   const subject = (operationsCopy[event] ?? 'Order update') + ' · ' + order.orderNumber;
-  const text =
-    subject +
-    '\n\nOpen the order: ' +
-    env.ADMIN_PUBLIC_URL.replace(/\/$/, '') +
-    '/orders/' +
-    encodeURIComponent(order.id);
+  const text = subject + '\n\nOpen the order: ' + adminUrl;
   return {
     subject,
     text,
@@ -799,14 +921,29 @@ async function notifyOperations(
   event: string,
   eventId = orderNumber,
 ): Promise<void> {
-  if (!env.ORDER_OPERATIONS_EMAIL || !isEmailJsConfigured()) return;
+  const opsEmail = readProviderSetting('ORDER_OPERATIONS_EMAIL') ?? env.ORDER_OPERATIONS_EMAIL;
+  if (!opsEmail || !isEmailJsConfigured()) return;
+  const { OrderModel } = await import('../models/order.model.js');
+  const { mapOrder } = await import('./order.service.js');
+  const orderDoc = await OrderModel.findById(orderId).lean<Parameters<typeof mapOrder>[0] | null>();
+  if (!orderDoc) return;
   const template = 'operations-' + event;
+  const rendered = await renderOperationsEvent(mapOrder(orderDoc), event);
   await enqueueAndMaybeSend({
     template,
     idempotencyKey: template + '/' + eventId,
-    to: env.ORDER_OPERATIONS_EMAIL,
-    rendered: renderOperationsEvent({ id: String(orderId), orderNumber }, event),
+    to: opsEmail,
+    rendered,
     orderId,
     orderNumber,
   });
+}
+
+/** Alert operations when automatic Shiprocket booking fails so an operator can intervene. */
+export async function notifyOperationsShiprocketFailure(
+  orderId: Types.ObjectId | string,
+  orderNumber: string,
+  _detail: string,
+): Promise<void> {
+  await notifyOperations(orderId, orderNumber, 'shiprocket-failed', orderNumber);
 }
