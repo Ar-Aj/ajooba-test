@@ -1,4 +1,5 @@
 import { type Metadata, type Viewport } from 'next';
+import { Cormorant_Garamond, Inter, Syne } from 'next/font/google';
 import { Suspense } from 'react';
 import { storefrontEnv } from '@/lib/env';
 import { ToastProvider } from '@/components/ui/toast';
@@ -11,6 +12,27 @@ import { ConsentBanner } from '@/components/pwa/consent-banner';
 import { A11yBootstrap } from '@/components/a11y/accessibility-controls';
 import { fetchCategories } from '@/lib/api';
 import './globals.css';
+
+const cormorant = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['500', '600'],
+  variable: '--font-cormorant',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const syne = Syne({
+  subsets: ['latin'],
+  weight: ['700', '800'],
+  variable: '--font-syne',
+  display: 'swap',
+});
 
 // Vercel service bindings are runtime-only, so service-bound API reads must
 // happen in request-time functions instead of static generation.
@@ -39,11 +61,21 @@ export function generateMetadata(): Metadata {
   return {
     metadataBase: new URL(storefrontEnv.NEXT_PUBLIC_SITE_URL),
     title: {
-      default: 'Ajooba Footwear',
+      default: 'Ajooba Footwear — Handcrafted Mojris, Juttis & Ethnic Footwear in Mumbai & India',
       template: '%s | Ajooba Footwear',
     },
     description:
-      'Explore Ajooba Footwear designs, check product details and review the total at checkout.',
+      'Shop handcrafted men’s mojris, juttis, sandals, and chappals from Ajooba Footwear in Bhuleshwar, Mumbai. Pan-India Shiprocket delivery, Razorpay UPI & COD checkout.',
+    keywords: [
+      'Ajooba Footwear',
+      'footwear in Mumbai',
+      'best footwear in India',
+      'handcrafted mojris Mumbai',
+      'men ethnic juttis India',
+      'wedding mojris Mumbai',
+      'Bhuleshwar footwear',
+      'ethnic chappals and sandals India',
+    ],
     applicationName: 'Ajooba Footwear',
     manifest: '/manifest.webmanifest',
     icons: {
@@ -79,7 +111,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const categories = await fetchCategories();
 
   return (
-    <html lang="en-IN" suppressHydrationWarning>
+    <html
+      lang="en-IN"
+      suppressHydrationWarning
+      className={`${cormorant.variable} ${inter.variable} ${syne.variable}`}
+    >
       <body className="min-h-dvh antialiased">
         <A11yBootstrap />
         <CommerceProvider>

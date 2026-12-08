@@ -12,6 +12,7 @@ import {
   isRazorpayConfigured,
 } from './razorpay.service.js';
 import { refundableAmountForOrder } from './payment.service.js';
+import { writeAuditLog } from './audit.service.js';
 import type { OrderDoc } from './order.service.js';
 
 /**
@@ -320,11 +321,32 @@ export async function reconcileFailedRefund(
   }).lean<ReturnDocShape | null>();
 
   if (!doc) {
-    logger.info(
-      { refundId, providerPaymentId: context.providerPaymentId ?? null, correlationId },
-      'Refund failure for a refund we have no return for; nothing to roll back',
+    const cancelPayment = await PaymentModel.findOne({ refundRef: refundId })
+      .select('orderId refundedAmount amount')
+      .lean<{ _id: Types.ObjectId; orderId: Types.ObjectId; refundedAmount?: number; amount: number } | null>();
+
+    if (!cancelPayment) {
+      logger.info(
+        { refundId, providerPaymentId: context.providerPaymentId ?? null, correlationId },
+        'Refund failure for a refund we have no record for; nothing to roll back',
+      );
+      return false;
+    }
+
+    await PaymentModel.updateOne(
+      { _id: cancelPayment._id, refundRef: refundId },
+      { $set: { refundedAmount: 0, status: 'paid' }, $unset: { refundRef: 1 } },
     );
-    return false;
+    await OrderModel.updateOne(
+      { _id: cancelPayment.orderId, paymentStatus: { $in: ['refunded', 'partially_refunded'] } },
+      { $set: { paymentStatus: 'paid' } },
+    );
+
+    logger.warn(
+      { refundId, orderId: cancelPayment.orderId.toString(), correlationId },
+      'Provider reports an order-cancellation refund as failed; rolled back payment state',
+    );
+    return true;
   }
 
   await ReturnRequestModel.updateOne(
@@ -670,4 +692,121 @@ export async function reconcileReturnRefund(
   }
 
   return reconcileRefund(doc.refundRef, correlationId);
+}
+
+export interface CancelOrderRefundOutcome {
+  readonly refunded: boolean;
+  readonly refundId: string | null;
+  readonly amountRupees: number;
+  readonly providerStatus: string | null;
+  readonly nextPaymentStatus?: PaymentStatus;
+}
+
+/**
+ * Issue a Razorpay refund before cancelling a paid online order.
+ *
+ * Hard gate: if Razorpay rejects or fails the refund request, this throws so
+ * `updateOrderStatus` aborts cancellation cleanly without changing order status
+ * or returning inventory stock.
+ */
+export async function issueRefundForCancelledOrder(
+  order: OrderDoc,
+  requestedAmount: number | undefined,
+  correlationId: string,
+): Promise<CancelOrderRefundOutcome> {
+  if (order.paymentMethod === 'cod' || !['paid', 'partially_refunded'].includes(order.paymentStatus)) {
+    return { refunded: false, refundId: null, amountRupees: 0, providerStatus: null };
+  }
+
+  const { total, refundable } = await refundableAmountForOrder(order._id);
+  if (refundable <= 0) {
+    return { refunded: false, refundId: null, amountRupees: 0, providerStatus: null };
+  }
+
+  const amount = requestedAmount ?? refundable;
+  if (amount <= 0) {
+    throw new ValidationError('The refund amount must be greater than zero.');
+  }
+  if (amount > refundable) {
+    throw new ConflictError(
+      `Only ${refundable} rupee(s) remain refundable on this order (of ${total} paid).`,
+    );
+  }
+
+  if (!isRazorpayConfigured()) {
+    if (requestedAmount !== undefined) {
+      throw new ConflictError('Online refunds are unavailable because Razorpay is not configured.');
+    }
+    return { refunded: false, refundId: null, amountRupees: 0, providerStatus: null };
+  }
+
+  const payment = await PaymentModel.findOne({
+    orderId: order._id,
+    status: { $in: ['paid', 'partially_refunded'] },
+    providerReference: { $exists: true, $ne: null },
+  })
+    .sort({ createdAt: -1 })
+    .lean<{ _id: Types.ObjectId; providerReference: string; refundedAmount?: number; amount: number } | null>();
+
+  if (!payment) {
+    throw new ConflictError('No captured Razorpay payment was found for this order to refund.');
+  }
+
+  let refundId: string;
+  let providerStatus: string;
+  try {
+    const refund = await createRazorpayRefund({
+      paymentId: payment.providerReference,
+      amountRupees: amount,
+      idempotencyKey: `cancel-${order.orderNumber}-${refundable}`,
+      receipt: order.orderNumber.slice(0, 40),
+      notes: { order_number: order.orderNumber, reason: 'order_cancelled' },
+    });
+    refundId = refund.id;
+    providerStatus = refund.status;
+  } catch (error) {
+    if (error instanceof RazorpayApiError) {
+      logger.error(
+        {
+          orderId: order._id.toString(),
+          correlationId,
+          httpStatus: error.httpStatus,
+          providerCode: error.providerCode,
+          retryable: error.retryable,
+        },
+        'Order cancellation refund request failed',
+      );
+      if (error.httpStatus === 409) {
+        throw new ConflictError(
+          'A refund for this order is already in flight with Razorpay. Retry in a moment.',
+        );
+      }
+      if (!error.retryable) {
+        throw new ConflictError(`Refund failed at Razorpay: ${error.message}. Order was not cancelled.`);
+      }
+      throw new ConflictError('Razorpay could not process the refund right now. Order was not cancelled.');
+    }
+    throw error;
+  }
+
+  if (providerStatus === 'failed') {
+    throw new ConflictError('Razorpay reported the refund as failed. Order was not cancelled.');
+  }
+
+  const nextPaymentStatus: PaymentStatus = amount >= refundable ? 'refunded' : 'partially_refunded';
+  await PaymentModel.updateOne(
+    { _id: payment._id },
+    { $inc: { refundedAmount: amount }, $set: { refundRef: refundId, status: nextPaymentStatus } },
+  );
+
+  await writeAuditLog({
+    action: 'refund',
+    entity: 'order',
+    entityId: order._id.toString(),
+    summary: `Refund of ${amount} INR (${refundId}, ${providerStatus}) issued on order cancellation ${order.orderNumber}.`,
+    changes: { refundId, amountRupees: amount, providerStatus, paymentStatus: nextPaymentStatus },
+    ip: null,
+  });
+
+  return { refunded: true, refundId, amountRupees: amount, providerStatus, nextPaymentStatus };
 }

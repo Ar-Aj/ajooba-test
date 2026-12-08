@@ -103,15 +103,37 @@ export function OrderDetailClient() {
               })}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <OrderStatusBadge status={order.status} />
-            <Badge intent={order.paymentStatus === 'paid' ? 'success' : 'warning'}>
+            <Badge
+              intent={
+                order.paymentStatus === 'paid'
+                  ? 'success'
+                  : order.paymentStatus === 'refunded' ||
+                      order.paymentStatus === 'partially_refunded'
+                    ? 'neutral'
+                    : 'warning'
+              }
+            >
               {order.paymentStatus === 'paid'
                 ? 'Paid'
-                : order.paymentMethod === 'cod'
-                  ? 'Due on delivery'
-                  : 'Payment pending'}
+                : order.paymentStatus === 'refunded'
+                  ? 'Refunded'
+                  : order.paymentStatus === 'partially_refunded'
+                    ? 'Partially refunded'
+                    : order.paymentMethod === 'cod'
+                      ? 'Due on delivery'
+                      : 'Payment pending'}
             </Badge>
+            <Button
+              type="button"
+              intent="outline"
+              size="sm"
+              className="print:hidden"
+              onClick={() => window.print()}
+            >
+              Print invoice
+            </Button>
           </div>
         </div>
 
@@ -266,7 +288,7 @@ export function OrderDetailClient() {
         </address>
       </section>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3 print:hidden">
         <Button intent="outline" asChild>
           <Link href="/account/orders">All orders</Link>
         </Button>

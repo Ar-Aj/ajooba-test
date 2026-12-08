@@ -607,6 +607,10 @@ adminOrdersRouter.patch(
         body.status,
         body.note,
         principal?.id,
+        {
+          ...(body.refundAmount !== undefined ? { refundAmount: body.refundAmount } : {}),
+          correlationId: getRequestId(req),
+        },
       );
 
       await writeAuditLog({

@@ -47,8 +47,9 @@ export async function sendEmailJs(to: string, message: RenderedEmail): Promise<v
     );
   }
   if (!response.ok) {
+    const detailText = (await response.text().catch(() => '')).trim().slice(0, 200);
     throw new EmailJsError(
-      'EmailJS returned HTTP ' + response.status + '.',
+      'EmailJS returned HTTP ' + response.status + (detailText ? ': ' + detailText : '.'),
       response.status === 429,
     );
   }

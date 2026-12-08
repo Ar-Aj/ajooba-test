@@ -25,9 +25,10 @@ export function SiteFooter({ categories }: { categories: readonly CategoryView[]
 
   const columns = [
     { title: 'Shop', links: shopLinks },
-    {
+      {
       title: 'Customer care',
       links: [
+        { href: '/faq', label: 'FAQ & sizing' },
         { href: '/shipping', label: 'Shipping' },
         { href: '/returns', label: 'Returns & exchanges' },
         { href: '/refund-policy', label: 'Refunds' },
@@ -52,8 +53,17 @@ export function SiteFooter({ categories }: { categories: readonly CategoryView[]
         <div className="col-span-2 md:col-span-1 md:pr-6">
           <Logo variant="inverse" className="mb-5" />
           <p className="step-sm max-w-xs text-cream-50/70">
-            Explore the current footwear collection and review the available details for each
-            design.
+            Handcrafted mojris, juttis, chappals &amp; sandals from Bhuleshwar, Mumbai — delivered
+            across India.
+          </p>
+          <p className="step-xs mt-3 text-cream-50/70">
+            Support:{' '}
+            <a
+              href="mailto:info@ajoobafootwear.in"
+              className="underline decoration-gold-300/60 underline-offset-4 hover:text-gold-200"
+            >
+              info@ajoobafootwear.in
+            </a>
           </p>
           <Link
             href="/products"
@@ -93,7 +103,7 @@ export function SiteFooter({ categories }: { categories: readonly CategoryView[]
             © {new Date().getFullYear()} Ajooba Footwear. All rights reserved.
           </p>
           <p className="step-xs flex flex-wrap items-center gap-x-3 gap-y-1 text-cream-50/60">
-            <span>Payment methods are shown at checkout</span>
+            <span>Razorpay UPI, Cards &amp; COD · Pan-India Shiprocket Delivery · Bhuleshwar, Mumbai</span>
           </p>
         </div>
       </div>

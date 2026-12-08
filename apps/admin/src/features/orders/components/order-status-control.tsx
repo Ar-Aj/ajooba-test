@@ -2,15 +2,35 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ban, Check } from 'lucide-react';
-import type { OrderStatus } from '@ajooba/contracts';
+import { AlertTriangle, Ban, Check, ExternalLink } from 'lucide-react';
+import type { Order, OrderStatus, PaymentStatus } from '@ajooba/contracts';
 import {
   TRANSITION_COPY,
   buildOrderPipelineState,
   type OrderPipelineStageView,
 } from '@/lib/order-lifecycle';
-import { cn } from '@/lib/format';
+import { cn, rupees } from '@/lib/format';
 import { adminPath } from '@/lib/public-path';
+
+export interface OrderShipmentSummary {
+  readonly provider: string;
+  readonly status: string;
+  readonly trackingStatus: string | null;
+  readonly courierName: string | null;
+  readonly awbCode: string | null;
+  readonly estimatedDelivery: string | null;
+  readonly trackingUrl?: string | null;
+}
+
+function httpsUrl(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function stageCardStyle(stage: OrderPipelineStageView): string {
   switch (stage.visualState) {
@@ -44,8 +64,8 @@ function stageBadgeStyle(stage: OrderPipelineStageView): string {
  * The order status stage-line pipeline.
  *
  * Shows all forward lifecycle stages (`Placed → Processing → Shipped → Delivered`)
- * with where the order currently sits, the final step marker, and `Cancel order`
- * separated at the end — while letting the API remain the final authority.
+ * with live Shiprocket telemetry inside Stage 3 and a Razorpay refund gate on
+ * paid order cancellation.
  */
 export function OrderStatusControl({
   orderId,
@@ -53,23 +73,54 @@ export function OrderStatusControl({
   orderNumber,
   canConfirm,
   carrierManaged,
+  shipmentSummary,
+  paymentMethod,
+  paymentStatus,
+  totalAmount,
 }: {
   orderId: string;
   current: OrderStatus;
   orderNumber: string;
   canConfirm: boolean;
   carrierManaged: boolean;
+  shipmentSummary?: OrderShipmentSummary | null;
+  paymentMethod?: Order['paymentMethod'];
+  paymentStatus?: PaymentStatus;
+  totalAmount?: number;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState('');
+  const [refundMode, setRefundMode] = useState<'full' | 'custom'>('full');
+  const [customRefund, setCustomRefund] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const pipeline = buildOrderPipelineState(current, { canConfirm, carrierManaged });
+  const trackHref = httpsUrl(shipmentSummary?.trackingUrl);
+  const onlineRefundRequired =
+    paymentMethod !== 'cod' &&
+    (paymentStatus === 'paid' || paymentStatus === 'partially_refunded') &&
+    typeof totalAmount === 'number' &&
+    totalAmount > 0;
 
   async function submit() {
     if (!pending) return;
+
+    let refundAmount: number | undefined;
+    if (pending === 'cancelled' && onlineRefundRequired && typeof totalAmount === 'number') {
+      if (refundMode === 'full') {
+        refundAmount = totalAmount;
+      } else {
+        const parsed = Math.trunc(Number(customRefund));
+        if (!Number.isFinite(parsed) || parsed < 1 || parsed > totalAmount) {
+          setError(`Enter a valid refund amount between ₹1 and ${rupees(totalAmount)}.`);
+          return;
+        }
+        refundAmount = parsed;
+      }
+    }
+
     setBusy(true);
     setError(null);
 
@@ -79,7 +130,11 @@ export function OrderStatusControl({
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: pending, ...(note.trim() ? { note: note.trim() } : {}) }),
+          body: JSON.stringify({
+            status: pending,
+            ...(note.trim() ? { note: note.trim() } : {}),
+            ...(refundAmount !== undefined ? { refundAmount } : {}),
+          }),
         },
       );
 
@@ -95,6 +150,8 @@ export function OrderStatusControl({
 
       setPending(null);
       setNote('');
+      setRefundMode('full');
+      setCustomRefund('');
       router.refresh();
     } catch {
       setError('Could not reach the admin API. The order has not been changed.');
@@ -108,7 +165,7 @@ export function OrderStatusControl({
       {pipeline.isCancelled ? (
         <div
           role="status"
-          className="flex items-center gap-2 border border-claret-600/30 bg-claret-50 px-3 py-2 text-sm text-claret-800"
+          className="flex items-center gap-2 rounded-[12px] border border-claret-600/30 bg-claret-50 px-3 py-2 text-sm text-claret-800"
         >
           <Ban className="h-4 w-4 shrink-0" strokeWidth={1.75} />
           <span>This order is cancelled and its stock has been returned to the catalogue.</span>
@@ -118,11 +175,12 @@ export function OrderStatusControl({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {pipeline.stages.map((stage, index) => {
           const isLastForward = index === pipeline.stages.length - 1;
+          const isShippedStage = stage.status === 'shipped';
           return (
             <div key={stage.status} className="relative flex flex-col">
               <div
                 className={cn(
-                  'flex flex-1 flex-col justify-between border p-3 transition-colors',
+                  'flex flex-1 flex-col justify-between border p-3.5 transition-colors',
                   stageCardStyle(stage),
                 )}
               >
@@ -144,12 +202,12 @@ export function OrderStatusControl({
 
                     <div className="flex flex-wrap justify-end gap-1">
                       {stage.visualState === 'current' ? (
-                        <span className="border border-rose-500/40 bg-white px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-rose-800">
+                        <span className="rounded-md border border-rose-500/40 bg-white px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-rose-800">
                           Current
                         </span>
                       ) : null}
                       {stage.isFinal ? (
-                        <span className="border border-ink-300 bg-white px-1.5 py-0.5 text-[0.6875rem] font-medium uppercase tracking-wide text-ink-600">
+                        <span className="rounded-md border border-ink-300 bg-white px-1.5 py-0.5 text-[0.6875rem] font-medium uppercase tracking-wide text-ink-600">
                           Final step
                         </span>
                       ) : null}
@@ -158,6 +216,36 @@ export function OrderStatusControl({
 
                   <p className="mt-2.5 text-sm font-semibold text-ink-900">{stage.title}</p>
                   <p className="mt-0.5 text-xs leading-snug text-ink-500">{stage.description}</p>
+
+                  {isShippedStage && shipmentSummary && shipmentSummary.status !== 'cancelled' ? (
+                    <div className="mt-2 space-y-1 rounded-[10px] border border-border bg-white/80 p-2 text-[0.6875rem] text-ink-700">
+                      <p className="font-medium text-ink-900">
+                        {shipmentSummary.courierName ??
+                          (shipmentSummary.provider === 'manual' ? 'Manual courier' : 'Shiprocket')}
+                        {' · '}
+                        {(shipmentSummary.trackingStatus ?? shipmentSummary.status).replaceAll(
+                          '_',
+                          ' ',
+                        )}
+                      </p>
+                      {shipmentSummary.awbCode ? (
+                        <p className="font-mono text-ink-600">AWB {shipmentSummary.awbCode}</p>
+                      ) : null}
+                      {shipmentSummary.estimatedDelivery ? (
+                        <p className="text-ink-500">ETA {shipmentSummary.estimatedDelivery}</p>
+                      ) : null}
+                      {trackHref ? (
+                        <a
+                          href={trackHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-rose-700 underline underline-offset-2"
+                        >
+                          Track parcel <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                        </a>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="mt-3">
@@ -226,7 +314,9 @@ export function OrderStatusControl({
             </div>
             <p className="mt-2.5 text-sm font-semibold text-ink-900">Cancel order</p>
             <p className="mt-0.5 text-xs leading-snug text-ink-500">
-              Stops fulfilment &amp; returns stock
+              {onlineRefundRequired
+                ? 'Requests Razorpay refund & returns stock'
+                : 'Stops fulfilment & returns stock'}
             </p>
           </div>
 
@@ -242,6 +332,8 @@ export function OrderStatusControl({
                   disabled={!pipeline.cancel.enabled}
                   onClick={() => {
                     setPending('cancelled');
+                    setRefundMode('full');
+                    setCustomRefund(typeof totalAmount === 'number' ? String(totalAmount) : '');
                     setError(null);
                   }}
                   className="btn btn-sm btn-danger w-full"
@@ -279,7 +371,58 @@ export function OrderStatusControl({
             </h2>
             <p className="step-sm mt-1.5 text-ink-600">{TRANSITION_COPY[pending].intent}</p>
 
-            <dl className="mt-4 border border-border bg-panel-50 p-3">
+            {pending === 'cancelled' && onlineRefundRequired && typeof totalAmount === 'number' ? (
+              <div
+                role="alert"
+                className="mt-4 rounded-[12px] border border-claret-600/35 bg-claret-50 p-3.5 text-xs leading-relaxed text-claret-800"
+              >
+                <p className="flex items-center gap-1.5 font-semibold text-claret-900">
+                  <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  Razorpay refund required to cancel
+                </p>
+                <p className="mt-1">
+                  Cancelling this paid order will immediately request a Razorpay refund back to the
+                  customer&apos;s original UPI / payment account. If Razorpay does not process the
+                  refund, this order will <strong>not</strong> be cancelled.
+                </p>
+
+                <div className="mt-3 space-y-2 border-t border-claret-600/20 pt-2.5 text-ink-900">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                    <input
+                      type="radio"
+                      name="cancelRefundMode"
+                      checked={refundMode === 'full'}
+                      onChange={() => setRefundMode('full')}
+                    />
+                    <span>Full order amount ({rupees(totalAmount)})</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                    <input
+                      type="radio"
+                      name="cancelRefundMode"
+                      checked={refundMode === 'custom'}
+                      onChange={() => setRefundMode('custom')}
+                    />
+                    <span>Custom amount (₹)</span>
+                  </label>
+                  {refundMode === 'custom' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={totalAmount}
+                      step={1}
+                      value={customRefund}
+                      onChange={(event) => setCustomRefund(event.target.value)}
+                      aria-label="Custom refund amount in rupees"
+                      placeholder={`1 – ${totalAmount}`}
+                      className="field mt-1"
+                    />
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            <dl className="mt-4 rounded-[12px] border border-border bg-panel-50 p-3">
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="label-cap text-ink-400">Order</dt>
                 <dd className="font-mono text-[0.75rem] text-ink-900">{orderNumber}</dd>
@@ -308,7 +451,7 @@ export function OrderStatusControl({
             {error ? (
               <p
                 role="alert"
-                className="step-sm mt-3 border border-red-200 bg-red-50 p-2 text-red-800"
+                className="step-sm mt-3 rounded-[10px] border border-red-200 bg-red-50 p-2.5 text-red-800"
               >
                 {error}
               </p>
@@ -332,7 +475,11 @@ export function OrderStatusControl({
                   TRANSITION_COPY[pending].destructive ? 'btn-danger' : 'btn-primary',
                 )}
               >
-                {busy ? 'Saving…' : TRANSITION_COPY[pending].label}
+                {busy
+                  ? pending === 'cancelled' && onlineRefundRequired
+                    ? 'Refunding & cancelling…'
+                    : 'Saving…'
+                  : TRANSITION_COPY[pending].label}
               </button>
             </div>
           </div>

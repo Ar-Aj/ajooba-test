@@ -585,6 +585,11 @@ export async function assignAwbAndGenerateLabel(input: {
     labelUrl = label.label_url ?? labelUrl;
   }
 
+  const fallbackTrackingUrl =
+    !shipment.trackingUrl && awb.awb_code
+      ? `https://shiprocket.co/tracking/${encodeURIComponent(awb.awb_code)}`
+      : null;
+
   const updated = await ShipmentModel.findOneAndUpdate(
     { _id: shipment._id, status: { $in: ['created', 'awb_assigned'] } },
     {
@@ -594,6 +599,7 @@ export async function assignAwbAndGenerateLabel(input: {
         ...(awb.courier_name ? { courierName: awb.courier_name } : {}),
         ...(awb.courier_id ? { courierId: awb.courier_id } : {}),
         ...(labelUrl ? { labelUrl } : {}),
+        ...(fallbackTrackingUrl ? { trackingUrl: fallbackTrackingUrl } : {}),
         failureReason: null,
       },
     },

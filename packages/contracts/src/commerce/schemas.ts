@@ -92,6 +92,7 @@ export type CheckoutRequest = z.infer<typeof checkoutRequestSchema>;
 export const orderStatusUpdateRequestSchema = z.object({
   status: z.enum(ORDER_STATUSES),
   note: z.string().trim().max(500).optional(),
+  refundAmount: z.number().int().positive().max(10_000_000).optional(),
 });
 
 export type OrderStatusUpdateRequest = z.infer<typeof orderStatusUpdateRequestSchema>;

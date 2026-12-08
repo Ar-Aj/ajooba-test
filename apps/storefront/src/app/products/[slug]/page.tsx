@@ -10,6 +10,7 @@ import { storefrontEnv } from '@/lib/env';
 import { mediaUrl } from '@/lib/media';
 import { ProductGallerySection } from '@/features/catalog/components/product-gallery-section';
 import { ProductRecommendations } from '@/features/catalog/components/product-recommendations';
+import { SizeGuide } from '@/features/catalog/components/size-guide';
 import { PageViewTracker } from '@/components/track/page-view-tracker';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { ServiceUnavailable } from '@/components/ui/empty-states';
@@ -167,6 +168,35 @@ export default async function ProductPage({ params }: ProductPageProps) {
               availability: product.inStock
                 ? 'https://schema.org/InStock'
                 : 'https://schema.org/OutOfStock',
+              shippingDetails: {
+                '@type': 'OfferShippingDetails',
+                shippingDestination: {
+                  '@type': 'DefinedRegion',
+                  addressCountry: 'IN',
+                },
+                deliveryTime: {
+                  '@type': 'ShippingDeliveryTime',
+                  handlingTime: {
+                    '@type': 'QuantitativeValue',
+                    minValue: 1,
+                    maxValue: 2,
+                    unitCode: 'DAY',
+                  },
+                  transitTime: {
+                    '@type': 'QuantitativeValue',
+                    minValue: 2,
+                    maxValue: 7,
+                    unitCode: 'DAY',
+                  },
+                },
+              },
+              hasMerchantReturnPolicy: {
+                '@type': 'MerchantReturnPolicy',
+                applicableCountry: 'IN',
+                returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                merchantReturnDays: 7,
+                returnMethod: 'https://schema.org/ReturnByMail',
+              },
             },
           }).replace(/</g, '\\u003c'),
         }}
@@ -216,6 +246,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
       />
 
       <ProductGallerySection product={product} />
+
+      <SizeGuide />
 
       <ProductRecommendations product={product} catalogueProducts={Object.values(catalogueIndex)} />
 

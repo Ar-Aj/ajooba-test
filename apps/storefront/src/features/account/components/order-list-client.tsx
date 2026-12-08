@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import type {
+  CustomerShipment,
   Order,
   OrderStatus,
   PaymentIntent,
@@ -42,6 +43,7 @@ export function OrderListClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>();
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [shipmentsByOrderId, setShipmentsByOrderId] = useState<Record<string, CustomerShipment>>({});
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -49,6 +51,31 @@ export function OrderListClient() {
     try {
       const result = await customerApiRequest<{ items: Order[] }>('/v1/orders?page=1&pageSize=100');
       setOrders(result.items);
+
+      const trackable = result.items.filter((item) =>
+        ['processing', 'shipped', 'completed'].includes(item.status),
+      );
+      if (trackable.length > 0) {
+        void Promise.allSettled(
+          trackable.map(async (item) => {
+            const shipment = await customerApiRequest<CustomerShipment>(
+              `/v1/shipments/orders/${encodeURIComponent(item.id)}/shipment`,
+            );
+            return [item.id, shipment] as const;
+          }),
+        ).then((entries) => {
+          const next: Record<string, CustomerShipment> = {};
+          for (const entry of entries) {
+            if (entry.status === 'fulfilled') {
+              const [id, shipment] = entry.value;
+              if (shipment.status !== 'cancelled') next[id] = shipment;
+            }
+          }
+          if (Object.keys(next).length > 0) {
+            setShipmentsByOrderId(next);
+          }
+        });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'We could not load your orders.');
     } finally {
@@ -188,12 +215,25 @@ export function OrderListClient() {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium text-ink-900">{order.orderNumber}</p>
                 <OrderStatusBadge status={order.status} />
-                <Badge intent={order.paymentStatus === 'paid' ? 'success' : 'warning'}>
+                <Badge
+                  intent={
+                    order.paymentStatus === 'paid'
+                      ? 'success'
+                      : order.paymentStatus === 'refunded' ||
+                          order.paymentStatus === 'partially_refunded'
+                        ? 'neutral'
+                        : 'warning'
+                  }
+                >
                   {order.paymentStatus === 'paid'
                     ? 'Paid'
-                    : order.paymentMethod === 'cod'
-                      ? 'Due on delivery'
-                      : 'Payment pending'}
+                    : order.paymentStatus === 'refunded'
+                      ? 'Refunded'
+                      : order.paymentStatus === 'partially_refunded'
+                        ? 'Partially refunded'
+                        : order.paymentMethod === 'cod'
+                          ? 'Due on delivery'
+                          : 'Payment pending'}
                 </Badge>
               </div>
               <p className="mt-1 text-xs text-ink-500">
@@ -227,12 +267,49 @@ export function OrderListClient() {
             ))}
           </ul>
 
+          {(() => {
+            const shipment = shipmentsByOrderId[order.id];
+            if (!shipment) return null;
+            return (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 bg-cream-50 px-3 py-2 text-xs text-ink-700">
+                <span>
+                  {shipment.courierName ?? 'Shiprocket'} ·{' '}
+                  <span className="font-medium">{shipment.status.replaceAll('_', ' ')}</span>
+                  {shipment.awbCode ? (
+                    <span className="tnum ml-2 text-ink-500">AWB {shipment.awbCode}</span>
+                  ) : null}
+                </span>
+                {shipment.trackingUrl?.startsWith('https://') ? (
+                  <a
+                    href={shipment.trackingUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-gold-800 underline underline-offset-4 hover:text-ink-900"
+                  >
+                    Track shipment →
+                  </a>
+                ) : null}
+              </div>
+            );
+          })()}
+
           <div className="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-3">
             <Button intent="outline" size="sm" asChild>
               <Link href={`/account/orders/${encodeURIComponent(order.orderNumber)}`}>
                 View details
               </Link>
             </Button>
+            {shipmentsByOrderId[order.id]?.trackingUrl?.startsWith('https://') ? (
+              <Button intent="gold" size="sm" asChild>
+                <a
+                  href={shipmentsByOrderId[order.id]!.trackingUrl!}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Track package
+                </a>
+              </Button>
+            ) : null}
             {order.paymentMethod === 'razorpay' && order.paymentStatus !== 'paid' ? (
               <Button
                 intent="gold"

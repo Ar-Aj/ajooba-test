@@ -7,6 +7,7 @@ export const revalidate = 3600;
 const PUBLIC_ROUTES = [
   '/',
   '/products',
+  '/faq',
   '/about',
   '/contact',
   '/shipping',

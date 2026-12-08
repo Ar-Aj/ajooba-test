@@ -792,6 +792,7 @@ export async function updateOrderStatus(
   nextStatus: OrderStatus,
   note?: string,
   actorId?: string,
+  options?: { refundAmount?: number; correlationId?: string },
 ): Promise<Order> {
   if (!Types.ObjectId.isValid(orderId)) {
     throw new NotFoundError('Order');
@@ -838,13 +839,34 @@ export async function updateOrderStatus(
     throw new ConflictError('Use the Shiprocket tracking refresh to update this order.');
   }
 
+  let cancellationRefundNote: string | undefined;
+  let nextPaymentStatus: PaymentStatus | undefined;
+  if (nextStatus === 'cancelled') {
+    const { issueRefundForCancelledOrder } = await import('./refund.service.js');
+    const refundOutcome = await issueRefundForCancelledOrder(
+      order,
+      options?.refundAmount,
+      options?.correlationId ?? 'admin-cancel',
+    );
+    if (refundOutcome.refunded && refundOutcome.refundId) {
+      cancellationRefundNote = `Razorpay refund ${refundOutcome.refundId} (${refundOutcome.amountRupees} INR, ${refundOutcome.providerStatus ?? 'initiated'}).`;
+      if (refundOutcome.nextPaymentStatus) {
+        nextPaymentStatus = refundOutcome.nextPaymentStatus;
+      }
+    }
+  }
+
   const update: Record<string, unknown> = { status: nextStatus };
+  if (nextPaymentStatus) {
+    update.paymentStatus = nextPaymentStatus;
+  }
   if (nextStatus === 'processing') {
     update.confirmedAt = new Date();
     if (actorId) update.confirmedBy = actorId;
   }
-  if (note) {
-    update.notes = note;
+  const mergedNote = [note, cancellationRefundNote].filter(Boolean).join(' ').trim();
+  if (mergedNote) {
+    update.notes = mergedNote;
   }
   if (nextStatus === 'completed') {
     update.deliveredAt = new Date();
@@ -861,8 +883,8 @@ export async function updateOrderStatus(
      * got a bare "your order has been cancelled" that said nothing about
      * why.
      */
-    if (note) {
-      update.cancellationReason = note;
+    if (mergedNote) {
+      update.cancellationReason = mergedNote;
     }
   }
 
@@ -911,7 +933,7 @@ export async function updateOrderStatus(
    * short-circuits before reaching it — so re-saving the same status does not
    * produce a second "your order has shipped" email.
    */
-  await notifyOrderStatusChange(updated, nextStatus, note);
+  await notifyOrderStatusChange(updated, nextStatus, mergedNote || note);
 
   return mapOrder(updated);
 }

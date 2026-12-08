@@ -98,6 +98,18 @@ describe('order status pipeline state', () => {
         orderNumber={BASE_ORDER.orderNumber}
         canConfirm={true}
         carrierManaged={false}
+        paymentMethod="razorpay"
+        paymentStatus="paid"
+        totalAmount={242}
+        shipmentSummary={{
+          provider: 'shiprocket',
+          status: 'out_for_delivery',
+          trackingStatus: 'OUT_FOR_DELIVERY',
+          courierName: 'Delhivery Surface',
+          awbCode: 'SR123456',
+          estimatedDelivery: '2026-12-09',
+          trackingUrl: 'https://shiprocket.co/tracking/SR123456',
+        }}
       />,
     );
     expect(html).toContain('Placed');
@@ -107,6 +119,10 @@ describe('order status pipeline state', () => {
     expect(html).toContain('Final step');
     expect(html).toContain('Confirm order');
     expect(html).toContain('Cancel order');
+    expect(html).toContain('Delhivery Surface');
+    expect(html).toContain('AWB SR123456');
+    expect(html).toContain('Track parcel');
+    expect(html).toContain('Requests Razorpay refund');
   });
 });
 

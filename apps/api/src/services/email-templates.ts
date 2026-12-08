@@ -310,12 +310,16 @@ export function renderOrderDelivered(order: Order): RenderedEmail {
 export function renderOrderCancelled(order: Order, reason?: string): RenderedEmail {
   const heading = `Order ${order.orderNumber} cancelled`;
 
+  const isOnlinePaid =
+    ['paid', 'refunded', 'partially_refunded'].includes(order.paymentStatus) &&
+    order.paymentMethod !== 'cod';
+
   const bodyHtml = `
     <p style="margin:0 0 16px 0;">Your order has been cancelled.</p>
     ${reason ? `<p style="margin:0 0 16px 0;">Reason: ${escapeHtml(reason)}</p>` : ''}
     ${
-      order.paymentMethod === 'razorpay' && order.paymentStatus === 'paid'
-        ? `<p style="margin:0;">A refund of <strong>${escapeHtml(formatRupees(order.totalAmount))}</strong> has been initiated to your original payment method. It may take 5&ndash;7 working days to appear.</p>`
+      isOnlinePaid
+        ? `<p style="margin:0;">A Razorpay refund for <strong>${escapeHtml(formatRupees(order.totalAmount))}</strong> has been initiated to your original payment method. It may take 5&ndash;7 working days to appear.</p>`
         : '<p style="margin:0;">No payment was taken for this order.</p>'
     }`;
 
@@ -323,8 +327,8 @@ export function renderOrderCancelled(order: Order, reason?: string): RenderedEma
     `Order ${order.orderNumber} has been cancelled.`,
     ...(reason ? [`Reason: ${reason}`] : []),
     '',
-    order.paymentMethod === 'razorpay' && order.paymentStatus === 'paid'
-      ? `A refund of ${formatRupees(order.totalAmount)} has been initiated. It may take 5-7 working days.`
+    isOnlinePaid
+      ? `A refund of ${formatRupees(order.totalAmount)} has been initiated to your original payment method. It may take 5-7 working days to appear.`
       : 'No payment was taken for this order.',
   ].join('\n');
 

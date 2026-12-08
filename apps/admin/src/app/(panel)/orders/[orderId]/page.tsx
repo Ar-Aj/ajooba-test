@@ -5,6 +5,7 @@ import type { OrderAddress } from '@ajooba/contracts';
 import { HeaderFact, PageHeader, Panel } from '@/components/layout/page-header';
 import { Status, orderStatusTone, paymentStatusTone } from '@/components/ui/status';
 import { OrderStatusControl } from '@/features/orders/components/order-status-control';
+import { PrintOrderButton } from '@/features/orders/components/print-order-button';
 import { ShipmentControl } from '@/features/orders/components/shipment-control';
 import {
   OpsApiError,
@@ -121,10 +122,13 @@ export default async function OrderDetailPage({
           </>
         }
         actions={
-          <Link href="/orders" className="btn btn-secondary btn-sm">
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-            All orders
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <PrintOrderButton />
+            <Link href="/orders" className="btn btn-secondary btn-sm">
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              All orders
+            </Link>
+          </div>
         }
       />
 
@@ -237,6 +241,22 @@ export default async function OrderDetailPage({
                 fulfillment?.shipment?.provider === 'shiprocket' &&
                 !['cancelled', 'failed'].includes(fulfillment.shipment.status)
               }
+              shipmentSummary={
+                fulfillment?.shipment
+                  ? {
+                      provider: fulfillment.shipment.provider,
+                      status: fulfillment.shipment.status,
+                      trackingStatus: fulfillment.shipment.trackingStatus,
+                      courierName: fulfillment.shipment.courierName,
+                      awbCode: fulfillment.shipment.awbCode,
+                      estimatedDelivery: fulfillment.shipment.estimatedDelivery,
+                      trackingUrl: fulfillment.shipment.trackingUrl ?? null,
+                    }
+                  : null
+              }
+              paymentMethod={order.paymentMethod}
+              paymentStatus={order.paymentStatus}
+              totalAmount={order.totalAmount}
             />
           </Panel>
 
