@@ -114,8 +114,6 @@ export function SiteHeader({ categories }: { categories: readonly CategoryView[]
     return () => window.removeEventListener('keydown', onKey);
   }, [shopOpen]);
 
-  const totalItems = categories.reduce((total, category) => total + category.productCount, 0);
-
   return (
     <>
       <a
@@ -168,22 +166,12 @@ export function SiteHeader({ categories }: { categories: readonly CategoryView[]
 
           <Logo className="lg:mr-6" />
 
-          <div className="flex shrink-0 items-center gap-3 lg:hidden sm:gap-4">
-            <Link
-              href="/"
-              aria-current={pathname === '/' ? 'page' : undefined}
-              className={cn(
-                'link-underline step-sm py-1 font-medium',
-                pathname === '/' ? 'text-ink-900' : 'text-ink-700 hover:text-ink-900',
-              )}
-            >
-              Home
-            </Link>
+          <div className="hidden shrink-0 items-center sm:flex sm:gap-4 lg:hidden">
             <Link
               href="/products"
               aria-current={onShop && !activeSlug ? 'page' : undefined}
               className={cn(
-                'link-underline step-sm hidden py-1 sm:inline-block',
+                'link-underline step-sm py-1',
                 onShop && !activeSlug ? 'text-ink-900' : 'text-ink-700 hover:text-ink-900',
               )}
             >
@@ -247,13 +235,12 @@ export function SiteHeader({ categories }: { categories: readonly CategoryView[]
                           <span className="step-sm text-ink-800 group-hover:text-ink-950">
                             {category.displayName}
                           </span>
-                          <span className="step-xs tnum text-ink-400">{category.productCount}</span>
                         </TapLink>
                       ))}
                     </div>
                     <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
                       <Link href="/products" className="step-xs text-ink-500 hover:text-ink-900">
-                        {totalItems} designs in total
+                        All products
                       </Link>
                       <Link
                         href="/products?sort=newest"
@@ -286,14 +273,6 @@ export function SiteHeader({ categories }: { categories: readonly CategoryView[]
                 {category.displayName}
               </TapLink>
             ))}
-
-            <Link
-              href="/about"
-              aria-current={pathname === '/about' ? 'page' : undefined}
-              className="link-underline step-sm py-2 text-ink-600 hover:text-ink-900"
-            >
-              The House of Ajooba
-            </Link>
           </nav>
 
           {/* --- utilities -------------------------------------------------- */}
@@ -546,9 +525,6 @@ function MobileNav({
             className="step-md flex items-baseline justify-between py-3 text-ink-900"
           >
             All footwear
-            <span className="step-xs tnum text-ink-400">
-              {categories.reduce((total, category) => total + category.productCount, 0)}
-            </span>
           </TapLink>
         </li>
         {categories.map((category) => (
@@ -561,7 +537,6 @@ function MobileNav({
               className="step-md flex items-baseline justify-between py-3 text-ink-900"
             >
               {category.displayName}
-              <span className="step-xs tnum text-ink-400">{category.productCount}</span>
             </TapLink>
           </li>
         ))}
@@ -593,7 +568,6 @@ function MobileNav({
       <p className="label-cap mb-2 text-ink-400">The house</p>
       <ul>
         {[
-          { href: '/about', label: 'About Ajooba' },
           { href: '/contact', label: 'Contact' },
           { href: '/shipping', label: 'Shipping' },
           { href: '/returns', label: 'Returns' },
@@ -676,7 +650,6 @@ function SearchOverlay({
                   className="step-sm btn-press bg-cream-100 px-3 py-1.5 text-ink-800 hover:bg-cream-200"
                 >
                   {category.displayName}
-                  <span className="tnum ml-2 text-ink-400">{category.productCount}</span>
                 </button>
               ))}
             </div>

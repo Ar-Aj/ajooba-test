@@ -138,8 +138,8 @@ export const TOKEN_TYPES = ['access', 'refresh'] as const;
 export type TokenType = (typeof TOKEN_TYPES)[number];
 
 /** Token lifetimes, in seconds. */
-export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
-export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const ACCESS_TOKEN_TTL_SECONDS = 24 * 60 * 60;
+export const REFRESH_TOKEN_TTL_SECONDS = 365 * 24 * 60 * 60;
 
 /**
  * The public projection of a customer account.

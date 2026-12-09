@@ -15,8 +15,26 @@ export interface LocalAccount {
 const KEY = 'ajooba-account-v1';
 
 const listeners = new Set<() => void>();
+let boundWindow: Window | null = null;
+
 function notify() {
   for (const l of listeners) l();
+}
+
+function bindStorageListener() {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.addEventListener !== 'function' ||
+    boundWindow === window
+  ) {
+    return;
+  }
+  boundWindow = window;
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.key === null || event.key === KEY) {
+      notify();
+    }
+  });
 }
 
 export const accountStore = {
@@ -32,6 +50,7 @@ export const accountStore = {
     notify();
   },
   subscribe(listener: () => void): () => void {
+    bindStorageListener();
     listeners.add(listener);
     return () => {
       listeners.delete(listener);

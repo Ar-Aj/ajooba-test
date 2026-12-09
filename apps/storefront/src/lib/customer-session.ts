@@ -64,9 +64,26 @@ export interface CustomerSession {
 }
 
 const listeners = new Set<() => void>();
+let boundWindow: Window | null = null;
 
 function notify(): void {
   for (const listener of listeners) listener();
+}
+
+function bindStorageListener(): void {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.addEventListener !== 'function' ||
+    boundWindow === window
+  ) {
+    return;
+  }
+  boundWindow = window;
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.key === null || event.key === KEY) {
+      notify();
+    }
+  });
 }
 
 /**
@@ -130,6 +147,7 @@ export const customerSession = {
   },
 
   subscribe(listener: () => void): () => void {
+    bindStorageListener();
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -242,30 +260,44 @@ export async function refreshCustomerAccessToken(): Promise<string | null> {
       );
     }
 
-    const payload = (await response.json().catch(() => ({}))) as Envelope<{
-      kind: 'customer' | 'admin';
-      tokens: { accessToken: string; refreshToken: string; expiresIn: number };
-    }>;
+    type RefreshedTokens = {
+      accessToken: string;
+      refreshToken: string;
+      tokenType?: string;
+      expiresIn: number;
+    };
+    const payload = (await response.json().catch(() => ({}))) as Envelope<RefreshedTokens>;
 
     if (response.status === 401 || response.status === 403) {
+      // Never wipe a newer token rotated in parallel by another browser tab.
+      const current = customerSession.read();
+      if (current && current.refreshToken !== latest.refreshToken) {
+        return customerSession.accessToken();
+      }
       customerSession.clear();
       return null;
     }
 
-    if (!response.ok || !payload.ok || !payload.data) {
+    if (
+      !response.ok ||
+      !payload.ok ||
+      !payload.data ||
+      typeof payload.data.accessToken !== 'string' ||
+      typeof payload.data.refreshToken !== 'string'
+    ) {
       throw new CustomerAuthError(
         payload.error?.message ?? 'Could not verify your session right now. Please try again.',
         payload.error?.code ?? 'TEMPORARY_FAILURE',
       );
     }
 
-    if (payload.data.kind !== 'customer') {
-      customerSession.clear();
-      return null;
-    }
-
-    customerSession.save({ ...payload.data.tokens, user: latest.user });
-    return payload.data.tokens.accessToken;
+    customerSession.save({
+      accessToken: payload.data.accessToken,
+      refreshToken: payload.data.refreshToken,
+      expiresIn: payload.data.expiresIn,
+      user: latest.user,
+    });
+    return payload.data.accessToken;
   });
 
   try {

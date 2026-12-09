@@ -116,12 +116,10 @@ describe('customer session persistence', () => {
           JSON.stringify({
             ok: true,
             data: {
-              kind: 'customer',
-              tokens: {
-                accessToken: 'fresh-access',
-                refreshToken: 'refresh-new',
-                expiresIn: 900,
-              },
+              accessToken: 'fresh-access',
+              refreshToken: 'refresh-new',
+              tokenType: 'Bearer',
+              expiresIn: 86_400,
             },
           }),
           { status: 200 },
@@ -133,5 +131,61 @@ describe('customer session persistence', () => {
     expect(customerSession.read()?.refreshToken).toBe('refresh-new');
     expect(customerSession.accessToken()).toBe('fresh-access');
     expect(accountStore.read()?.email).toBe(SAMPLE_USER.email);
+  });
+
+  it('does not clear a newer token rotated in parallel by another tab on stale 401', async () => {
+    customerSession.save({
+      accessToken: 'expired-access',
+      refreshToken: 'refresh-old',
+      expiresIn: -60,
+      user: SAMPLE_USER,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => {
+        // Simulate another tab winning the rotation while this fetch was in flight.
+        customerSession.save({
+          accessToken: 'tab2-access',
+          refreshToken: 'refresh-tab2',
+          expiresIn: 86_400,
+          user: SAMPLE_USER,
+        });
+        return new Response(
+          JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Rotated' } }),
+          { status: 401 },
+        );
+      }),
+    );
+
+    await expect(refreshCustomerAccessToken()).resolves.toBe('tab2-access');
+    expect(customerSession.read()?.refreshToken).toBe('refresh-tab2');
+  });
+
+  it('notifies subscribers when storage event arrives from another tab', () => {
+    const storageHandlers: Array<(event: { key: string | null }) => void> = [];
+    const baseWindow = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    vi.stubGlobal('window', {
+      ...baseWindow,
+      addEventListener: (name: string, fn: (event: { key: string | null }) => void) => {
+        if (name === 'storage') storageHandlers.push(fn);
+      },
+    });
+
+    const onSession = vi.fn();
+    const onAccount = vi.fn();
+    const unsubSession = customerSession.subscribe(onSession);
+    const unsubAccount = accountStore.subscribe(onAccount);
+
+    for (const fn of storageHandlers) {
+      fn({ key: 'ajooba-session-v1' });
+      fn({ key: 'ajooba-account-v1' });
+    }
+
+    expect(onSession).toHaveBeenCalledTimes(1);
+    expect(onAccount).toHaveBeenCalledTimes(1);
+
+    unsubSession();
+    unsubAccount();
   });
 });

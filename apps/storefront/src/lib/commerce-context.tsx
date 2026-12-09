@@ -163,6 +163,26 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     };
   }, [ready, session?.user.id]);
 
+  /*
+   * Keep the customer signed in when returning to a background tab or
+   * restoring from mobile browser bfcache.
+   */
+  useEffect(() => {
+    if (!ready || !session?.user.id) return;
+    const keepAlive = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!customerSession.accessToken() && customerSession.read()) {
+        void ensureCustomerSession();
+      }
+    };
+    document.addEventListener('visibilitychange', keepAlive);
+    window.addEventListener('pageshow', keepAlive);
+    return () => {
+      document.removeEventListener('visibilitychange', keepAlive);
+      window.removeEventListener('pageshow', keepAlive);
+    };
+  }, [ready, session?.user.id]);
+
   const value = useMemo<CommerceContextValue>(() => {
     const cartCount = cart.reduce((n, line) => n + line.quantity, 0);
     const cartSubtotal = cart.reduce((n, line) => n + line.unitPrice * line.quantity, 0);

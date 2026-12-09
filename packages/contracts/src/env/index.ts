@@ -222,14 +222,16 @@ export const apiEnvSchema = z
     JWT_ISSUER: z.string().trim().min(1).default('ajooba-api'),
 
     /**
-     * Access token lifetime, in seconds. Defaults to 15 minutes.
+     * Access token lifetime, in seconds. Defaults to 24 hours so refreshes
+     * across tabs or page reloads stay rare while sessions stay persistent.
      */
-    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(86_400),
 
     /**
-     * Refresh token lifetime, in seconds. Defaults to 30 days.
+     * Refresh token lifetime, in seconds. Defaults to 365 days (sliding on
+     * every refresh) so signed-in customers stay logged in continuously.
      */
-    REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(31_536_000).default(2_592_000),
+    REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(31_536_000).default(31_536_000),
 
     /**
      * Bcrypt cost factor. Higher is slower and stronger. Defaults to 12.
@@ -293,7 +295,7 @@ export const apiEnvSchema = z
     RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).max(1_000_000).default(10),
 
     /** Token refreshes allowed per IP per window. */
-    RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).max(1_000_000).default(30),
+    RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).max(1_000_000).default(120),
 
     /** Registrations allowed per IP per window. */
     RATE_LIMIT_REGISTER_MAX: z.coerce.number().int().min(1).max(1_000_000).default(5),

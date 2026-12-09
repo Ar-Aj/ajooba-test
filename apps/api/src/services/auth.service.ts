@@ -135,12 +135,15 @@ interface IssueContext {
  * The refresh token is stored as a hash. The raw value is returned to the
  * caller and never written anywhere else.
  */
+const REFRESH_ROTATION_GRACE_MS = 60_000;
+
 async function issueTokens(
   kind: 'customer' | 'admin',
   subjectId: Types.ObjectId,
   email: string,
   role: AdminRole | undefined,
   context: IssueContext,
+  existingFamilyId?: string,
 ): Promise<AuthTokens> {
   const accessToken = await issueAccessToken({
     sub: subjectId.toString(),
@@ -151,7 +154,7 @@ async function issueTokens(
   });
 
   const rawRefreshToken = generateOpaqueToken();
-  const familyId = generateTokenFamilyId();
+  const familyId = existingFamilyId ?? generateTokenFamilyId();
 
   await RefreshTokenModel.create({
     tokenHash: hashToken(rawRefreshToken),
@@ -477,16 +480,36 @@ export async function refreshSession(
     throw new UnauthorizedError('Your session is invalid or has expired.');
   }
 
+  if (record.usedAt) {
+    // Allow concurrent tabs or an interrupted browser reload to retry the
+    // just-rotated token briefly before treating reuse as replay.
+    if (Date.now() - record.usedAt.getTime() > REFRESH_ROTATION_GRACE_MS) {
+      await RefreshTokenModel.updateMany(
+        { familyId: record.familyId },
+        { $set: { revokedAt: new Date() } },
+      );
+      throw new UnauthorizedError('Your session is invalid or has expired.');
+    }
+  } else {
+    await RefreshTokenModel.updateOne(
+      { _id: record._id, usedAt: null, revokedAt: null },
+      { $set: { usedAt: new Date() } },
+    );
+  }
+
   if (record.kind === 'customer') {
     const customer = await UserModel.findById(record.subjectId).lean<CustomerDoc | null>();
     if (!customer || !customer.isActive) {
       throw new UnauthorizedError('Your session is invalid or has expired.');
     }
-    await RefreshTokenModel.updateOne(
-      { _id: record._id },
-      { $set: { usedAt: new Date(), revokedAt: new Date() } },
+    const tokens = await issueTokens(
+      'customer',
+      customer._id,
+      customer.email,
+      undefined,
+      context,
+      record.familyId,
     );
-    const tokens = await issueTokens('customer', customer._id, customer.email, undefined, context);
     return { kind: 'customer', tokens };
   }
 
@@ -494,11 +517,14 @@ export async function refreshSession(
   if (!admin || !admin.isActive) {
     throw new UnauthorizedError('Your session is invalid or has expired.');
   }
-  await RefreshTokenModel.updateOne(
-    { _id: record._id },
-    { $set: { usedAt: new Date(), revokedAt: new Date() } },
+  const tokens = await issueTokens(
+    'admin',
+    admin._id,
+    admin.email,
+    admin.role,
+    context,
+    record.familyId,
   );
-  const tokens = await issueTokens('admin', admin._id, admin.email, admin.role, context);
   return { kind: 'admin', tokens };
 }
 

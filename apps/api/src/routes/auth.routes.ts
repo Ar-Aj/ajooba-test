@@ -345,6 +345,9 @@ authRouter.post(
     try {
       const body = validatedBody<RefreshTokenRequest>(req);
       const result = await refreshSession(body.refreshToken, clientContext(req));
+      if (result.kind !== 'customer') {
+        throw new UnauthorizedError('Your session is invalid or has expired.');
+      }
       sendSuccess(res, result.tokens, getRequestId(req));
     } catch (error) {
       next(error);
