@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { HomepageProductCard } from '@ajooba/contracts';
 import { PriceSavings } from '@/components/ui/price-savings';
 import { SpecimenTile } from '@/features/home/components/specimen-tile';
+import { HeroBannerCarousel } from '@/features/home/components/hero-banner-carousel';
 import ContactPage from '@/app/contact/page';
 import { customerSession } from '@/lib/customer-session';
 import { wishlistStore } from '@/lib/wishlist-store';
@@ -259,5 +260,17 @@ describe('wishlistStore and addressStore authenticated server sync', () => {
 
     await addressStore.removeRemote(addressId);
     expect(addressStore.list()).toEqual([]);
+  });
+});
+
+describe('HeroBannerCarousel', () => {
+  it('renders all 4 hero campaign slides with collection links', () => {
+    const html = renderToStaticMarkup(<HeroBannerCarousel />);
+    expect(html).toContain('/banner/hero-1.jpg');
+    expect(html).toContain('/banner/hero-2.jpg');
+    expect(html).toContain('/banner/hero-3.jpg');
+    expect(html).toContain('/banner/hero-4.jpg');
+    expect(html).toContain('Shop Formal Shoes');
+    expect(html).toContain('/products?subcategory=mojri-jutti');
   });
 });

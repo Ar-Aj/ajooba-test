@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ResolvedHomepageSection } from '@ajooba/contracts';
+import { HeroBannerCarousel } from '@/features/home/components/hero-banner-carousel';
 import { FootwearShowroom } from '@/features/home/components/footwear-showroom';
 import { selectShowroomProducts } from '@/features/home/data/showroom-products';
 import { StoryCallout } from '@/features/home/components/story-callout';
@@ -134,6 +135,8 @@ export default async function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
+
+      <HeroBannerCarousel />
 
       <FootwearShowroom products={selectShowroomProducts(allProducts)} />
 
