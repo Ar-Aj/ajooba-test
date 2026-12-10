@@ -214,6 +214,7 @@ healthRouter.get('/', (req, res) => {
         adminExchanges: ['GET /v1/admin/exchanges', 'PATCH /v1/admin/exchanges/:exchangeId'],
         adminShipments: [
           'GET /v1/admin/shipments/configuration',
+          'GET /v1/admin/shipments/pickup-locations',
           'GET /v1/admin/shipments',
           'GET /v1/admin/shipments/order/:orderId',
           'GET /v1/admin/shipments/:shipmentId',

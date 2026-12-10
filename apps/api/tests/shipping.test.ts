@@ -1592,4 +1592,145 @@ describe('documented shiprocket response shapes', () => {
     expect(couriers[0]!.courier_company_id).toBe(43);
     expect(couriers[0]!.courier_name).toBe('Delhivery Surface');
   });
+
+  it('surfaces nested Shiprocket 422 validation errors and splits oversized addresses with non-ASCII dashes', async () => {
+    withShiprocket();
+    stubShiprocket([
+      { match: '/auth/login', body: { success: true, data: { token: 'shiprocket-test-token' } } },
+      {
+        match: '/orders/create/adhoc',
+        body: {
+          message: 'Oops! Invalid Data.',
+          status_code: 422,
+          errors: {
+            billing_pincode: ['The billing pincode must be valid.'],
+          },
+        },
+        status: 422,
+      },
+      { match: '/settings/company/pickup', body: { data: { shipping_address: [] } } },
+    ]);
+
+    const order = await placeCodOrder();
+    const admin = await createAdmin({ role: 'admin' });
+    const token = await adminToken(admin.email, admin.password);
+
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      {
+        $set: {
+          paymentStatus: 'paid',
+          status: 'processing',
+          'shippingAddress.line1':
+            'Rapid House, 36/38 Narayan Dhuru Street, Opp. Beg Mohammed, 1st Floor, Mumbai \u2013 400003',
+        },
+      },
+    );
+
+    const response = await api()
+      .post(`/v1/admin/shipments/orders/${order.orderId}`)
+      .set(bearer(token))
+      .send({});
+    expect(response.status).toBeGreaterThanOrEqual(500);
+
+    const create = calls.find((call) => call.url.includes('/orders/create/adhoc'));
+    expect(create).toBeDefined();
+    expect(String(create!.body!.billing_address).length).toBeLessThanOrEqual(80);
+    expect(String(create!.body!.billing_address)).not.toContain('\u2013');
+    expect(String(create!.body!.billing_address)).toContain('Mumbai -');
+    expect(String(create!.body!.billing_address_2)).toContain('400003');
+    expect(String(create!.body!.order_date)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+
+    const shipment = await ShipmentModel.findOne({ orderId: order.orderId }).lean<{
+      failureReason: string;
+    }>();
+    expect(shipment?.failureReason).toContain('Oops! Invalid Data.');
+    expect(shipment?.failureReason).toContain('billing_pincode: The billing pincode must be valid.');
+  });
+
+  it('recovers from 422 when configured pickup nickname mismatches registered Shiprocket pickup location', async () => {
+    withShiprocket({ SHIPROCKET_PICKUP_LOCATION: 'Nearby mumbadevi mandir' });
+    const attemptedPickups: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body =
+          typeof init?.body === 'string'
+            ? (JSON.parse(init.body) as Record<string, unknown>)
+            : null;
+
+        if (url.includes('/auth/login')) {
+          return new Response(JSON.stringify({ success: true, data: { token: 'tok' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/settings/company/pickup')) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                shipping_address: [
+                  {
+                    id: 901,
+                    pickup_location: 'Primary',
+                    address: '36/38 Narayan Dhuru Street, Nearby Mumbadevi Mandir',
+                    pin_code: '400003',
+                    status: 1,
+                    is_primary: 1,
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/orders/create/adhoc')) {
+          const loc = String(body?.pickup_location ?? '');
+          attemptedPickups.push(loc);
+          if (loc !== 'Primary') {
+            return new Response(
+              JSON.stringify({
+                message: 'Oops! Invalid Data.',
+                status_code: 422,
+                errors: { pickup_location: ['The selected pickup location is invalid.'] },
+              }),
+              { status: 422, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              order_id: 771122,
+              shipment_id: 334455,
+              status: 'NEW',
+              status_code: 1,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ success: true, data: {} }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+
+    const order = await placeCodOrder();
+    const admin = await createAdmin({ role: 'admin' });
+    const token = await adminToken(admin.email, admin.password);
+
+    await OrderModel.updateOne(
+      { _id: order.orderId },
+      { $set: { paymentStatus: 'paid', status: 'processing' } },
+    );
+
+    const response = await api()
+      .post(`/v1/admin/shipments/orders/${order.orderId}`)
+      .set(bearer(token))
+      .send({});
+
+    expect(response.status).toBe(201);
+    expect(attemptedPickups).toEqual(['Nearby mumbadevi mandir', 'Primary']);
+  });
 });

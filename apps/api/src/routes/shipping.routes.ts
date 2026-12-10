@@ -27,6 +27,7 @@ import {
   requestPickup,
   shippingConfiguration,
 } from '../services/shipping.service.js';
+import { listPickupLocations } from '../services/shiprocket.service.js';
 
 /**
  * Shipping routes.
@@ -114,6 +115,28 @@ adminShipmentsRouter.get(
   requirePermission('shipping:read'),
   (_req, res) => {
     sendSuccess(res, shippingConfiguration(), 'system');
+  },
+);
+
+/** Live pickup locations configured in the Shiprocket account. */
+adminShipmentsRouter.get(
+  '/pickup-locations',
+  requireAdmin,
+  requirePermission('shipping:read'),
+  async (req, res, next) => {
+    try {
+      const locations = await listPickupLocations();
+      sendSuccess(
+        res,
+        {
+          configured: shippingConfiguration().pickupLocation,
+          locations,
+        },
+        getRequestId(req),
+      );
+    } catch (error) {
+      next(error);
+    }
   },
 );
 

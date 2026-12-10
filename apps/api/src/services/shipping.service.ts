@@ -9,6 +9,7 @@ import type {
   ShippingConfiguration,
 } from '@ajooba/contracts';
 import { ConflictError, NotFoundError, ValidationError } from '../core/errors.js';
+import { readProviderSetting } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { OrderModel } from '../models/order.model.js';
 import { ShipmentModel } from '../models/shipment.model.js';
@@ -25,11 +26,13 @@ import {
   isShiprocketAutoFulfillEnabled,
   isShiprocketConfigured,
   isShiprocketWebhookConfigured,
+  listPickupLocations,
   requestShiprocketPickup,
   shiprocketCourierId,
   shiprocketPickupLocation,
   shippingMissingSetup,
   trackShiprocketAwb,
+  type ShiprocketPickupLocation,
   type ShiprocketTracking,
 } from './shiprocket.service.js';
 
@@ -327,6 +330,107 @@ export const SHIPPING_PACKAGE = {
   weight: 0.8,
 } as const;
 
+function sanitizeShiprocketText(raw: string): string {
+  return raw
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitShiprocketAddress(
+  line1Raw: string,
+  line2Raw: string,
+  city: string,
+): { line1: string; line2?: string } {
+  let line1 = sanitizeShiprocketText(line1Raw);
+  let line2 = sanitizeShiprocketText(line2Raw);
+
+  if (line1.length > 80) {
+    let splitAt = Math.max(line1.lastIndexOf(',', 80), line1.lastIndexOf(' ', 80));
+    if (splitAt < 20) splitAt = 80;
+    const overflow = line1.slice(splitAt).replace(/^[,\s]+/, '').trim();
+    line1 = line1.slice(0, splitAt).replace(/[,\s]+$/, '').trim();
+    line2 = [overflow, line2].filter(Boolean).join(', ');
+  }
+
+  if (line1.length < 3) {
+    const cleanCity = sanitizeShiprocketText(city);
+    line1 = [line1, cleanCity].filter(Boolean).join(', ').slice(0, 80) || 'India';
+  }
+
+  return {
+    line1,
+    ...(line2 ? { line2: line2.slice(0, Math.max(0, 185 - line1.length)) } : {}),
+  };
+}
+
+function formatShiprocketOrderDate(iso: string): string {
+  const parsed = new Date(iso);
+  const safe = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  // Convert to IST (+05:30) as `YYYY-MM-DD HH:MM`, matching Shiprocket's documented contract.
+  const ist = new Date(safe.getTime() + 330 * 60_000);
+  const yyyy = ist.getUTCFullYear();
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  const hh = String(ist.getUTCHours()).padStart(2, '0');
+  const min = String(ist.getUTCMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+function normalizeMatch(value: string | undefined): string {
+  return (value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Resolve the registered Shiprocket pickup nickname when the configured env
+ * string differs in casing, formatting, or holds an address/landmark instead.
+ */
+export function matchRegisteredPickupLocation(
+  configured: string,
+  locations: readonly ShiprocketPickupLocation[],
+  configuredPin?: string,
+): string | null {
+  const candidates = locations.filter(
+    (loc) => loc.status !== 0 && Boolean(loc.pickup_location?.trim()),
+  );
+  const pool = candidates.length
+    ? candidates
+    : locations.filter((loc) => Boolean(loc.pickup_location?.trim()));
+  if (!pool.length) return null;
+
+  const trimmedConfigured = configured.trim();
+  const exact = pool.find((loc) => loc.pickup_location?.trim() === trimmedConfigured);
+  if (exact?.pickup_location) return exact.pickup_location.trim();
+
+  const normConfigured = normalizeMatch(configured);
+  if (normConfigured) {
+    const byName = pool.find((loc) => normalizeMatch(loc.pickup_location) === normConfigured);
+    if (byName?.pickup_location) return byName.pickup_location.trim();
+
+    const byAddressText = pool.find((loc) => {
+      const haystack = normalizeMatch(`${loc.pickup_location ?? ''} ${loc.address ?? ''} ${loc.address_2 ?? ''}`);
+      return haystack.includes(normConfigured);
+    });
+    if (byAddressText?.pickup_location) return byAddressText.pickup_location.trim();
+  }
+
+  const cleanPin = (configuredPin ?? '').replace(/\D/g, '');
+  if (cleanPin.length === 6) {
+    const pinMatches = pool.filter(
+      (loc) => (loc.pin_code ?? loc.pincode ?? '').replace(/\D/g, '') === cleanPin,
+    );
+    const primaryPinMatch = pinMatches.find((loc) => loc.is_primary === 1) ?? pinMatches[0];
+    if (primaryPinMatch?.pickup_location) return primaryPinMatch.pickup_location.trim();
+  }
+
+  const primary = pool.find((loc) => loc.is_primary === 1);
+  if (primary?.pickup_location) return primary.pickup_location.trim();
+  if (pool.length === 1 && pool[0]?.pickup_location) return pool[0].pickup_location.trim();
+
+  return null;
+}
+
 /**
  * Create a shipment for an order.
  *
@@ -429,38 +533,82 @@ export async function createShipment(input: {
     height: SHIPPING_PACKAGE.height * quantity,
   };
 
+  const address = splitShiprocketAddress(
+    order.shippingAddress.line1,
+    order.shippingAddress.line2,
+    order.shippingAddress.city,
+  );
+  const buildOrderPayload = (resolvedPickupLocation: string) => ({
+    order_id: created.providerReference!,
+    order_date: formatShiprocketOrderDate(order.placedAt),
+    pickup_location: resolvedPickupLocation,
+    billing_customer_name: sanitizeShiprocketText(order.shippingAddress.fullName) || 'Customer',
+    billing_address: address.line1,
+    ...(address.line2 ? { billing_address_2: address.line2 } : {}),
+    billing_city: sanitizeShiprocketText(order.shippingAddress.city),
+    billing_pincode: order.shippingAddress.postalCode.replace(/\s+/g, ''),
+    billing_state: sanitizeShiprocketText(order.shippingAddress.state),
+    billing_country: sanitizeShiprocketText(order.shippingAddress.country || 'India') || 'India',
+    billing_email: order.customerEmail.trim(),
+    billing_phone: (order.shippingAddress.phone || order.customerPhone)
+      .replace(/\D/g, '')
+      .slice(-10),
+    shipping_is_billing: true,
+    order_items: order.items.map((item) => ({
+      name: sanitizeShiprocketText(item.title).slice(0, 120) || item.sku,
+      sku: sanitizeShiprocketText(item.sku),
+      units: item.quantity,
+      // `selling_price` is in whole rupees and is inclusive of tax, per the
+      // documented contract.
+      selling_price: item.unitPrice,
+    })),
+    payment_method: (order.paymentMethod === 'cod' ? 'COD' : 'Prepaid') as 'COD' | 'Prepaid',
+    // Shiprocket does not compute the subtotal; we must send it.
+    sub_total: order.totalAmount - order.shippingFee,
+    shipping_charges: order.shippingFee,
+    ...parcel,
+    ...(input.note ? { note: sanitizeShiprocketText(input.note).slice(0, 200) } : {}),
+  });
+
   try {
-    const providerOrder = await createShiprocketOrder({
-      order_id: created.providerReference!,
-      order_date: order.placedAt.slice(0, 10),
-      pickup_location: pickupLocation!,
-      billing_customer_name: order.shippingAddress.fullName,
-      billing_address: order.shippingAddress.line1,
-      ...(order.shippingAddress.line2 ? { billing_address_2: order.shippingAddress.line2 } : {}),
-      billing_city: order.shippingAddress.city,
-      billing_pincode: order.shippingAddress.postalCode,
-      billing_state: order.shippingAddress.state,
-      billing_country: order.shippingAddress.country || 'India',
-      billing_email: order.customerEmail,
-      billing_phone: (order.shippingAddress.phone || order.customerPhone)
-        .replace(/\D/g, '')
-        .slice(-10),
-      shipping_is_billing: true,
-      order_items: order.items.map((item) => ({
-        name: item.title,
-        sku: item.sku,
-        units: item.quantity,
-        // `selling_price` is in whole rupees and is inclusive of tax, per the
-        // documented contract.
-        selling_price: item.unitPrice,
-      })),
-      payment_method: order.paymentMethod === 'cod' ? 'COD' : 'Prepaid',
-      // Shiprocket does not compute the subtotal; we must send it.
-      sub_total: order.totalAmount - order.shippingFee,
-      shipping_charges: order.shippingFee,
-      ...parcel,
-      ...(input.note ? { note: input.note } : {}),
-    });
+    let providerOrder;
+    try {
+      providerOrder = await createShiprocketOrder(buildOrderPayload(pickupLocation!));
+    } catch (firstError) {
+      if (!(firstError instanceof ShiprocketApiError) || firstError.httpStatus !== 422) {
+        throw firstError;
+      }
+      const locations = await listPickupLocations().catch(() => []);
+      const resolvedPickup = matchRegisteredPickupLocation(
+        pickupLocation!,
+        locations,
+        readProviderSetting('SHIPROCKET_PICKUP_PIN'),
+      );
+      if (resolvedPickup && resolvedPickup !== pickupLocation) {
+        logger.info(
+          { orderNumber: order.orderNumber, configured: pickupLocation, resolved: resolvedPickup },
+          'Retrying Shiprocket booking with matched registered pickup location',
+        );
+        providerOrder = await createShiprocketOrder(buildOrderPayload(resolvedPickup));
+      } else {
+        if (locations.length > 0) {
+          const validNicknames = locations
+            .map((loc) => loc.pickup_location?.trim())
+            .filter(Boolean)
+            .join(', ');
+          if (validNicknames) {
+            throw new ShiprocketApiError(
+              `${firstError.message} [Configured pickup: "${pickupLocation}"; Registered Shiprocket pickups: ${validNicknames}]`,
+              firstError.httpStatus,
+              firstError.providerCode,
+              firstError.retryable,
+              firstError.details,
+            );
+          }
+        }
+        throw firstError;
+      }
+    }
 
     if (!providerOrder.order_id || !providerOrder.shipment_id) {
       throw new ConflictError(
@@ -517,7 +665,7 @@ export async function createShipment(input: {
             error instanceof ShiprocketApiError && error.httpStatus === 422 && !error.retryable
               ? 'failed'
               : 'pending',
-          failureReason: reason.slice(0, 300),
+          failureReason: reason.slice(0, 800),
         },
       },
     );
@@ -858,10 +1006,10 @@ export async function autoFulfillOrderWithShiprocket(orderId: string): Promise<v
       if (!latest.failureReason) {
         await ShipmentModel.updateOne(
           { _id: latest.id },
-          { $set: { failureReason: failureReason.slice(0, 300) } },
+          { $set: { failureReason: failureReason.slice(0, 800) } },
         ).catch(() => {});
       }
-      shipment = { ...latest, failureReason: latest.failureReason ?? failureReason.slice(0, 300) };
+      shipment = { ...latest, failureReason: latest.failureReason ?? failureReason.slice(0, 800) };
     }
   }
 

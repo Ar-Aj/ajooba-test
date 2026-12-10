@@ -39,11 +39,51 @@ import { ServiceUnavailableError } from '../core/errors.js';
 
 const SHIPROCKET_BASE = 'https://apiv2.shiprocket.in';
 
-/** The provider's success envelope. */
+/** The provider's success or validation-error envelope. */
 interface ShiprocketEnvelope<T> {
   success?: boolean;
   message?: string;
+  errors?: unknown;
+  status_code?: unknown;
   data?: T;
+}
+
+/** Format Shiprocket's nested `errors` dictionary or array into readable text. */
+export function formatShiprocketErrors(errors: unknown): string {
+  if (!errors) return '';
+  if (typeof errors === 'string') return errors.trim();
+  if (Array.isArray(errors)) {
+    return errors
+      .map((item) => (typeof item === 'string' ? item.trim() : JSON.stringify(item)))
+      .filter(Boolean)
+      .join('; ');
+  }
+  if (typeof errors === 'object') {
+    const parts: string[] = [];
+    for (const [field, value] of Object.entries(errors as Record<string, unknown>)) {
+      if (Array.isArray(value)) {
+        const joined = value.map((v) => String(v).trim()).filter(Boolean).join(', ');
+        if (joined) parts.push(`${field}: ${joined}`);
+      } else if (value !== null && value !== undefined) {
+        const str = typeof value === 'string' ? value.trim() : JSON.stringify(value);
+        if (str) parts.push(`${field}: ${str}`);
+      }
+    }
+    return parts.join('; ');
+  }
+  return '';
+}
+
+function buildShiprocketErrorMessage(
+  parsed: ShiprocketEnvelope<unknown> | null,
+  fallback: string,
+): string {
+  const base = parsed?.message?.trim() || fallback;
+  const details = formatShiprocketErrors(parsed?.errors);
+  if (details && !base.includes(details)) {
+    return `${base} (${details})`;
+  }
+  return base;
 }
 
 /** A failure from the provider. */
@@ -52,18 +92,21 @@ export class ShiprocketApiError extends Error {
   /** The provider's own status code, when it supplied one. */
   readonly providerCode: number | null;
   readonly retryable: boolean;
+  readonly details: unknown;
 
   constructor(
     message: string,
     httpStatus: number,
     providerCode: number | null,
     retryable: boolean,
+    details: unknown = null,
   ) {
     super(message);
     this.name = 'ShiprocketApiError';
     this.httpStatus = httpStatus;
     this.providerCode = providerCode;
     this.retryable = retryable;
+    this.details = details;
   }
 }
 
@@ -329,16 +372,20 @@ async function request<T>(
   if (!response.ok) {
     const providerCode =
       parsed && typeof parsed === 'object' && 'status_code' in parsed
-        ? Number((parsed as { status_code?: unknown }).status_code)
+        ? Number(parsed.status_code)
         : null;
 
-    logger.warn({ path, httpStatus: response.status, providerCode }, 'Shiprocket API call failed');
+    logger.warn(
+      { path, httpStatus: response.status, providerCode, errors: parsed?.errors ?? null },
+      'Shiprocket API call failed',
+    );
 
     throw new ShiprocketApiError(
-      parsed?.message ?? `Shiprocket returned HTTP ${response.status}.`,
+      buildShiprocketErrorMessage(parsed, `Shiprocket returned HTTP ${response.status}.`),
       response.status,
       Number.isFinite(providerCode) ? providerCode : null,
       response.status === 429 || response.status >= 500,
+      parsed?.errors ?? null,
     );
   }
 
@@ -349,10 +396,11 @@ async function request<T>(
    */
   if (parsed && parsed.success === false) {
     throw new ShiprocketApiError(
-      parsed.message ?? 'Shiprocket rejected the request.',
+      buildShiprocketErrorMessage(parsed, 'Shiprocket rejected the request.'),
       response.status,
       null,
       false,
+      parsed.errors ?? null,
     );
   }
 
@@ -504,6 +552,7 @@ export interface ShiprocketTracking {
 
 /** A pickup location configured in the account. */
 export interface ShiprocketPickupLocation {
+  readonly id?: number;
   readonly pickup_location_id?: number;
   readonly pickup_location?: string;
   readonly name?: string;
@@ -511,9 +560,14 @@ export interface ShiprocketPickupLocation {
   readonly state?: string;
   readonly country?: string;
   readonly pincode?: string;
+  readonly pin_code?: string;
   readonly email?: string;
   readonly phone?: string;
   readonly address?: string;
+  readonly address_2?: string;
+  readonly status?: number;
+  readonly is_primary?: number;
+  readonly phone_verified?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -528,8 +582,26 @@ export async function loginToShiprocket(): Promise<string> {
 
 /** List the pickup locations configured in the account. */
 export async function listPickupLocations(): Promise<ShiprocketPickupLocation[]> {
-  const data = await request<ShiprocketPickupLocation[]>('GET', '/v1/external/pickup');
-  return Array.isArray(data) ? data : [];
+  const data = await request<
+    | ShiprocketPickupLocation[]
+    | {
+        shipping_address?:
+          | ShiprocketPickupLocation[]
+          | { pickup_locations?: ShiprocketPickupLocation[] };
+      }
+  >('GET', '/v1/external/settings/company/pickup');
+
+  if (Array.isArray(data)) {
+    return data;
+  }
+  const nested = data?.shipping_address;
+  if (Array.isArray(nested)) {
+    return nested;
+  }
+  if (nested && Array.isArray(nested.pickup_locations)) {
+    return nested.pickup_locations;
+  }
+  return [];
 }
 
 /**
