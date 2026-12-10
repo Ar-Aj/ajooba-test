@@ -560,6 +560,9 @@ describe('shipment creation', () => {
     const body = create!.body!;
     expect((body.order_id as string).length).toBeLessThanOrEqual(20);
     expect(body.pickup_location).toBe('Primary Warehouse');
+    expect(body.billing_customer_name).toBeTruthy();
+    expect(body).toHaveProperty('billing_last_name');
+    expect(typeof body.billing_last_name).toBe('string');
     expect(body.billing_pincode).toBe('302001');
     expect(body.payment_method).toBe('COD');
     expect(body.order_items).toHaveLength(1);

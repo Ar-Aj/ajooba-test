@@ -668,6 +668,7 @@ export async function createShiprocketOrder(payload: {
   order_date: string;
   pickup_location: string;
   billing_customer_name: string;
+  billing_last_name: string;
   billing_address?: string;
   billing_address_2?: string;
   billing_city: string;

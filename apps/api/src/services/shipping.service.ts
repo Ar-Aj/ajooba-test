@@ -382,6 +382,24 @@ function normalizeMatch(value: string | undefined): string {
   return (value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function splitShiprocketCustomerName(fullName: string): {
+  firstName: string;
+  lastName: string;
+} {
+  const cleaned = sanitizeShiprocketText(fullName);
+  if (!cleaned) {
+    return { firstName: 'Customer', lastName: '' };
+  }
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return { firstName: parts[0]!, lastName: '' };
+  }
+  return {
+    firstName: parts[0]!,
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
 /**
  * Resolve the registered Shiprocket pickup nickname when the configured env
  * string differs in casing, formatting, or holds an address/landmark instead.
@@ -538,11 +556,13 @@ export async function createShipment(input: {
     order.shippingAddress.line2,
     order.shippingAddress.city,
   );
+  const customerName = splitShiprocketCustomerName(order.shippingAddress.fullName);
   const buildOrderPayload = (resolvedPickupLocation: string) => ({
     order_id: created.providerReference!,
     order_date: formatShiprocketOrderDate(order.placedAt),
     pickup_location: resolvedPickupLocation,
-    billing_customer_name: sanitizeShiprocketText(order.shippingAddress.fullName) || 'Customer',
+    billing_customer_name: customerName.firstName,
+    billing_last_name: customerName.lastName,
     billing_address: address.line1,
     ...(address.line2 ? { billing_address_2: address.line2 } : {}),
     billing_city: sanitizeShiprocketText(order.shippingAddress.city),
@@ -594,11 +614,11 @@ export async function createShipment(input: {
         if (locations.length > 0) {
           const validNicknames = locations
             .map((loc) => loc.pickup_location?.trim())
-            .filter(Boolean)
-            .join(', ');
-          if (validNicknames) {
+            .filter(Boolean);
+          const configuredMatched = validNicknames.some((name) => name === pickupLocation?.trim());
+          if (validNicknames.length > 0 && !configuredMatched) {
             throw new ShiprocketApiError(
-              `${firstError.message} [Configured pickup: "${pickupLocation}"; Registered Shiprocket pickups: ${validNicknames}]`,
+              `${firstError.message} [Configured pickup: "${pickupLocation}"; Registered Shiprocket pickups: ${validNicknames.join(', ')}]`,
               firstError.httpStatus,
               firstError.providerCode,
               firstError.retryable,
