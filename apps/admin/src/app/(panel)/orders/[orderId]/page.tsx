@@ -78,13 +78,13 @@ export default async function OrderDetailPage({
     return (
       <>
         <PageHeader
-          eyebrow="Sell · Orders"
+          eyebrow="Sales · Orders"
           title="Order"
-          description="One order, as it was placed."
+          description="Full details for this order."
         />
         <div className="page-body">
           <div className="sheet p-6" role="alert">
-            <p className="step-md font-medium text-ink-900">The order could not be read</p>
+            <p className="step-md font-medium text-ink-900">Could not load this order</p>
             <p className="step-sm mt-1.5 text-ink-600">{failure}</p>
             <Link href="/orders" className="btn btn-secondary mt-5">
               Back to orders
@@ -100,7 +100,7 @@ export default async function OrderDetailPage({
   return (
     <>
       <PageHeader
-        eyebrow="Commerce · Orders"
+        eyebrow="Sales · Orders"
         title={order.orderNumber}
         description={`Placed ${dateTime(order.placedAt)} by ${order.customerName}.`}
         meta={
@@ -137,7 +137,7 @@ export default async function OrderDetailPage({
         <div className="space-y-5 md:space-y-6 lg:col-span-2">
           <Panel
             title="Items"
-            description="Frozen at checkout — a later catalogue change cannot rewrite this."
+            description="Items and prices locked when the order was placed."
             flush
           >
             <div className="table-scroll">
@@ -229,8 +229,8 @@ export default async function OrderDetailPage({
           </Panel>
 
           <Panel
-            title="Status"
-            description="Stage-by-stage order progress and final cancellation control."
+            title="Order progress"
+            description="Update the order status or cancel if needed."
           >
             <OrderStatusControl
               orderId={order.id}
@@ -262,8 +262,8 @@ export default async function OrderDetailPage({
 
           {canReadShipping && (
             <Panel
-              title="Shiprocket & fulfillment"
-              description="Book and advance the Shiprocket delivery stages for this specific order."
+              title="Shiprocket & shipping"
+              description="Book and track Shiprocket delivery steps for this order."
             >
               {fulfillment ? (
                 <ShipmentControl order={order} {...fulfillment} canWrite={canWriteShipping} />
@@ -292,12 +292,12 @@ export default async function OrderDetailPage({
               </ul>
             </Panel>
           )}
-          <Panel title="Deliver to" description="Exactly as the customer entered it.">
+          <Panel title="Deliver to" description="Address entered by the customer.">
             <AddressBlock address={order.shippingAddress} phone={order.customerPhone} />
             {order.billingAddress.line1 !== order.shippingAddress.line1 ||
             order.billingAddress.postalCode !== order.shippingAddress.postalCode ? (
               <div className="mt-4 border-t border-border pt-4">
-                <p className="label-cap text-ink-400">Billing address differs</p>
+                <p className="label-cap text-ink-400">Different billing address</p>
                 <div className="mt-1.5">
                   <AddressBlock address={order.billingAddress} phone={order.customerPhone} />
                 </div>

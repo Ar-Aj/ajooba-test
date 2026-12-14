@@ -21,9 +21,9 @@ export default function CatalogImagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Catalogue · Image review"
-        title="Image review"
-        description="Photographs whose colour could not be verified from the filename. Until one is confirmed, it appears in no gallery and its colour cannot be sold. Every decision requires a reason and is signed."
+        eyebrow="Catalog · Photo review"
+        title="Photo review"
+        description="Photos waiting for colour confirmation before going live on your store. Approve or reject each photo with a short note so customers receive the exact colour they order."
       />
 
       <div className="page-body">

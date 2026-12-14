@@ -154,7 +154,7 @@ export function OrderStatusControl({
       setCustomRefund('');
       router.refresh();
     } catch {
-      setError('Could not reach the admin API. The order has not been changed.');
+      setError('Could not connect to server. Order was not changed.');
     } finally {
       setBusy(false);
     }

@@ -107,18 +107,18 @@ export default async function ProductSpectrumPage({
     return (
       <>
         <PageHeader
-          eyebrow="Insights → Product spectrum"
-          title="Designs"
-          description="Which buttons each design earns, and where interest stops short of the cart."
+          eyebrow="Reports → Product views"
+          title="Product views"
+          description="See which designs shoppers view, pick sizes on, and add to cart."
         />
         <div className="page-body">
           <div className="sheet p-6" role="alert">
             <p className="text-[1.0625rem] font-semibold text-ink-900">
-              The spectrum could not be read
+              Could not load product views
             </p>
             <p className="mt-1.5 max-w-2xl text-[1rem] text-ink-600">{failure}</p>
             <p className="mt-3 max-w-2xl text-[1rem] text-ink-500">
-              Nothing has been changed. Reload once the API is answering.
+              Nothing was changed. Refresh the page in a moment to try again.
             </p>
           </div>
         </div>
@@ -135,15 +135,15 @@ export default async function ProductSpectrumPage({
   return (
     <>
       <PageHeader
-        eyebrow="Insights → Product spectrum"
-        title="Designs"
-        description="Which buttons each design earns. Configured counts the sessions that chose a colour or a size; the two rates say whether a design converts from the shelf, and whether it converts once somebody has picked it up."
+        eyebrow="Reports → Product views"
+        title="Product views"
+        description="See how often shoppers view each design, pick a size or colour, and add it to their cart."
         meta={
           <>
-            <HeaderFact label="Window" value={`${window_.days} days`} />
-            <HeaderFact label="Designs seen" value={count(designs)} tone="brand" />
-            <HeaderFact label="Configured" value={count(configurers)} />
-            <HeaderFact label="Added" value={count(carters)} />
+            <HeaderFact label="Period" value={`${window_.days} days`} />
+            <HeaderFact label="Products viewed" value={count(designs)} tone="brand" />
+            <HeaderFact label="Size/colour picked" value={count(configurers)} />
+            <HeaderFact label="Added to cart" value={count(carters)} />
           </>
         }
         actions={
@@ -155,15 +155,15 @@ export default async function ProductSpectrumPage({
         {empty ? (
           <div className="sheet">
             <EmptyState
-              title="No design was opened in this window"
-              description="This screen reads from product-level events, so it fills in as soon as somebody opens a design on the storefront and touches something on it."
+              title="No product views recorded in this period"
+              description="Activity appears here as soon as shoppers browse and click on product pages."
               action={
                 <>
                   <Link href="/insights" className="btn btn-primary btn-sm">
-                    The whole shop
+                    Store activity
                   </Link>
                   <Link href="/catalog/products" className="btn btn-secondary btn-sm">
-                    Browse the catalogue
+                    View products
                   </Link>
                 </>
               }

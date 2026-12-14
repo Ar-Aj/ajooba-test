@@ -210,8 +210,8 @@ export function PromotionsBoard({ initial }: { initial: readonly Coupon[] }) {
         <div className="sheet px-6 py-14 text-center">
           <p className="step-md font-medium text-ink-800">No coupons yet</p>
           <p className="step-sm mx-auto mt-1.5 max-w-md text-ink-500">
-            A coupon is created with a code, a discount and a validity window. Every code is unique
-            and immutable once created, because customers will already have shared it.
+            Create a coupon with a code, discount amount, and start/end dates. Codes cannot be
+            renamed once customers can use them.
           </p>
           <button
             type="button"
@@ -545,8 +545,8 @@ function CouponEditor({
               label="Code"
               hint={
                 mode === 'create'
-                  ? 'Letters, digits, hyphen and underscore. Cannot change later.'
-                  : 'A code is immutable — customers have already shared it.'
+                  ? 'Letters, numbers, dashes, or underscores. Cannot be changed later.'
+                  : 'Codes cannot be changed once created.'
               }
             >
               <input

@@ -121,16 +121,16 @@ export default async function InsightsPage({
     return (
       <>
         <PageHeader
-          eyebrow="Insights"
-          title="Interactions"
-          description="Every tap, view and cart action recorded by the storefront, read from the events this environment has collected."
+          eyebrow="Reports"
+          title="Store activity"
+          description="Product views, clicks, and cart actions recorded on your website."
         />
         <div className="page-body">
           <div className="sheet p-6" role="alert">
-            <p className="step-md font-semibold text-ink-900">The report could not be read</p>
+            <p className="step-md font-semibold text-ink-900">Could not load activity report</p>
             <p className="step-sm mt-1.5 max-w-2xl text-ink-600">{failure}</p>
             <p className="step-sm mt-3 max-w-2xl text-ink-500">
-              Nothing has been changed. Reload once the API is answering.
+              Nothing was changed. Refresh the page in a moment to try again.
             </p>
           </div>
         </div>
@@ -151,19 +151,19 @@ export default async function InsightsPage({
   return (
     <>
       <PageHeader
-        eyebrow={activeCategory ? `Insights → ${activeCategory.name}` : 'Insights'}
-        title={activeCategory ? `${activeCategory.name} interactions` : 'Interactions'}
+        eyebrow={activeCategory ? `Reports → ${activeCategory.name}` : 'Reports'}
+        title={activeCategory ? `${activeCategory.name} activity` : 'Store activity'}
         description={
           activeCategory
-            ? `Every tap inside ${activeCategory.name} — the designs that hold attention there, and the ones that do not. The figures are scoped to this category, not the whole shop.`
-            : 'What shoppers touched, in the order they touched it. Recorded by the storefront itself — consent-gated, first-party, and never joined to an ad network.'
+            ? `Customer clicks and views inside ${activeCategory.name}. Numbers here only cover this category.`
+            : 'What shoppers clicked and viewed on your website, from product views to cart and wishlist.'
         }
         meta={
           <>
-            <HeaderFact label="Window" value={`${window_.days} days`} />
-            <HeaderFact label="Taps" value={count(totals.taps)} tone="brand" />
+            <HeaderFact label="Period" value={`${window_.days} days`} />
+            <HeaderFact label="Clicks" value={count(totals.taps)} tone="brand" />
             <HeaderFact label="Visitors" value={count(totals.visitors)} />
-            <HeaderFact label="Read at" value={dateTime(insights.generatedAt)} />
+            <HeaderFact label="Updated" value={dateTime(insights.generatedAt)} />
           </>
         }
         actions={<WindowTabs windows={WINDOWS} active={days} hrefFor={windowHref} />}

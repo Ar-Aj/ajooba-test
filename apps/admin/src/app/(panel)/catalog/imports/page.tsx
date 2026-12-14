@@ -20,9 +20,9 @@ export default function CatalogImportsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Catalogue · Imports"
-        title="Catalogue import"
-        description="A dry run reports every change and writes nothing. Applying requires the checksum of the plan you reviewed, so an approval can never be made against a stale report."
+        eyebrow="Catalog · Import products"
+        title="Import products"
+        description="Upload a product file to preview all changes first. Review the summary carefully before saving anything to your store."
       />
 
       <div className="page-body">

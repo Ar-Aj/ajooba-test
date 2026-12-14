@@ -20,9 +20,9 @@ export default function CatalogCategoriesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Catalogue · Categories"
+        eyebrow="Catalog · Categories"
         title="Categories"
-        description="The live taxonomy. This list is what the storefront's navigation, its filters and the homepage all read from — there is no second copy of it anywhere in the platform."
+        description="Manage product categories. Any changes made here automatically update the website menu, filters, and homepage."
       />
 
       <div className="page-body">

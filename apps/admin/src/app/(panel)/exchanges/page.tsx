@@ -66,9 +66,9 @@ export default async function ExchangesPage({
   return (
     <>
       <PageHeader
-        eyebrow="Sell · Exchanges"
+        eyebrow="Sales · Exchanges"
         title="Size exchanges"
-        description="Review same-design size swaps. Approval holds the replacement stock; marking it shipped consumes that hold. A price mismatch cannot be approved through this workflow."
+        description="Review size exchange requests. Approving reserves the new size in stock until the replacement pair is shipped."
         meta={result ? <HeaderFact label="Requests" value={result.totalItems} /> : null}
       />
       <div className="page-body space-y-5">

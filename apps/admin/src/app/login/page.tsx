@@ -12,16 +12,16 @@ export const metadata: Metadata = {
 
 const HIGHLIGHTS = [
   {
-    title: 'Orders & Dispatch',
-    detail: 'Live customer checkout, Razorpay settlement, and Shiprocket dispatch stages.',
+    title: 'Orders & Shipping',
+    detail: 'View customer orders, payments, and Shiprocket delivery tracking.',
   },
   {
-    title: 'Catalogue & Stock',
-    detail: 'Designs, colourways, SKU pricing, and movement-audited warehouse inventory.',
+    title: 'Products & Stock',
+    detail: 'Manage footwear designs, sizes, prices, and warehouse stock counts.',
   },
   {
-    title: 'Full Audit Trail',
-    detail: 'Every operational change is recorded with attribution and timestamps.',
+    title: 'Activity Log',
+    detail: 'See every important update to orders, stock, and products with time and user.',
   },
 ] as const;
 
@@ -42,10 +42,10 @@ export default function AdminLoginPage() {
             </p>
 
             <h1 className="step-xl mt-10 max-w-[14ch] text-ink-900">
-              Operations, <em className="italic text-rose-700">clarified</em>.
+              Store <em className="italic text-rose-700">manager</em>.
             </h1>
             <p className="mt-4 max-w-sm text-[0.9375rem] leading-relaxed text-ink-500">
-              Orders, catalogue, inventory, and dispatch for Ajooba Footwear.
+              Manage orders, products, stock, and shipping for Ajooba Footwear.
             </p>
           </div>
 
@@ -69,8 +69,8 @@ export default function AdminLoginPage() {
             </Suspense>
 
             <p className="mt-8 border-t border-border pt-5 text-[0.8125rem] leading-relaxed text-ink-400">
-              Restricted to authorised Ajooba administrators. Sessions stay active for up to 30
-              days on trusted devices.
+              Only authorized Ajooba staff can sign in here. You stay signed in for up to 30 days
+              on trusted devices.
             </p>
           </div>
         </section>

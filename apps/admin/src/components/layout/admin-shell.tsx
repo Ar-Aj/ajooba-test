@@ -61,7 +61,7 @@ const NAV: readonly NavGroup[] = [
     items: [{ href: '/', label: 'Dashboard', icon: Gauge, exact: true }],
   },
   {
-    title: 'Commerce',
+    title: 'Sales',
     items: [
       { href: '/orders', label: 'Orders', icon: ShoppingBag, permission: 'orders:read' },
       { href: '/exchanges', label: 'Exchanges', icon: RefreshCw, permission: 'orders:read' },
@@ -71,19 +71,19 @@ const NAV: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Catalogue',
+    title: 'Catalog',
     items: [
       { href: '/catalog/products', label: 'Products', icon: Package, permission: 'catalog:read' },
       { href: '/catalog/categories', label: 'Categories', icon: Tags, permission: 'catalog:read' },
       {
         href: '/catalog/images',
-        label: 'Image review',
+        label: 'Photo review',
         icon: ImageIcon,
         permission: 'catalog:read',
       },
       {
         href: '/catalog/imports',
-        label: 'Imports',
+        label: 'Import products',
         icon: FileSpreadsheet,
         permission: 'catalog:write',
       },
@@ -91,28 +91,28 @@ const NAV: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Insights',
+    title: 'Reports',
     items: [
-      { href: '/insights', label: 'Interactions', icon: Activity, permission: 'analytics:read' },
+      { href: '/insights', label: 'Store activity', icon: Activity, permission: 'analytics:read' },
       {
         href: '/insights/customers',
-        label: 'Customer spectrum',
+        label: 'Customer activity',
         icon: Users,
         permission: 'analytics:read',
       },
       {
         href: '/insights/products',
-        label: 'Product spectrum',
+        label: 'Product views',
         icon: PackageSearch,
         permission: 'analytics:read',
       },
     ],
   },
   {
-    title: 'Storefront',
+    title: 'Website',
     items: [
       { href: '/homepage', label: 'Homepage', icon: LayoutTemplate, permission: 'content:write' },
-      { href: '/audit', label: 'Audit trail', icon: ScrollText, permission: 'audit:read' },
+      { href: '/audit', label: 'Activity log', icon: ScrollText, permission: 'audit:read' },
     ],
   },
 ];
@@ -334,9 +334,9 @@ export function AdminShell({
 
           {apiReachable ? null : (
             <div className="border-b border-rose-200 bg-rose-50 px-5 py-3 md:px-8">
-              <p className="text-sm font-medium text-rose-800">The API is temporarily unreachable</p>
+              <p className="text-sm font-medium text-rose-800">Connection lost temporarily</p>
               <p className="mt-0.5 text-[0.8125rem] text-rose-700">
-                Your session is still active. Reload once the API responds.
+                You are still signed in. Refresh the page in a moment.
               </p>
             </div>
           )}

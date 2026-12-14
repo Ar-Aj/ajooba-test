@@ -67,29 +67,29 @@ export default async function AdminHomepagePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Storefront · Homepage"
-        title="Homepage merchandising"
-        description="What the storefront's front page shows, in order. Every section reads live catalogue data — a hero that names a product which has since been retired renders an honest gap, never a placeholder."
+        eyebrow="Website · Homepage"
+        title="Homepage layout"
+        description="Choose which products and sections appear on your website homepage and in what order."
       />
 
       <div className="page-body">
         {failure ? (
           <div className="sheet p-6" role="alert">
-            <p className="step-md font-medium text-ink-900">The homepage could not be read</p>
+            <p className="step-md font-medium text-ink-900">Could not load homepage settings</p>
             <p className="step-sm mt-1.5 max-w-2xl text-ink-600">{failure}</p>
             <p className="step-sm mt-3 max-w-2xl text-ink-500">
-              The editor is not shown, because opening it empty and saving would replace the live
-              homepage with nothing. Reload once the API is answering.
+              The editor is hidden so empty settings cannot overwrite your live homepage. Refresh the
+              page in a moment to try again.
             </p>
           </div>
         ) : (
           <>
             {loaded.sections.length === 0 ? (
               <div className="mb-6 border border-dashed border-border-strong bg-white p-5">
-                <p className="step-sm font-medium text-ink-900">No sections configured yet</p>
+                <p className="step-sm font-medium text-ink-900">No custom sections set up yet</p>
                 <p className="step-sm mt-1.5 max-w-2xl text-ink-600">
-                  The homepage currently uses the storefront&apos;s built-in fallback layout. Add a
-                  section below to take control of it. Products are chosen from the real catalogue.
+                  Your website is currently showing the default homepage layout. Add a section below
+                  to customize it with your products.
                 </p>
               </div>
             ) : null}

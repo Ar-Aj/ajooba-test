@@ -71,9 +71,9 @@ export default async function AuditPage({
   return (
     <>
       <PageHeader
-        eyebrow="Storefront · Audit trail"
-        title="Audit trail"
-        description="Every consequential action, with the operator who made it, the entity it touched and the moment it happened. Entries are append-only: nothing here can be edited or removed."
+        eyebrow="Website · Activity log"
+        title="Activity log"
+        description="Every important action taken in this admin panel, showing who made the change, what changed, and when. Records cannot be edited or deleted."
         meta={
           result ? (
             <>

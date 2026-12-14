@@ -143,7 +143,7 @@ export function StockAdjustDialog({
       setNote('');
       router.refresh();
     } catch {
-      setError('Could not reach the admin API. Stock has not been changed.');
+      setError('Could not connect to server. Stock has not been changed.');
     } finally {
       setBusy(false);
     }

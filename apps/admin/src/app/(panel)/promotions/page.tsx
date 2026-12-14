@@ -35,9 +35,9 @@ export default async function PromotionsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Sell · Promotions"
+        eyebrow="Sales · Promotions"
         title="Promotions"
-        description="Discount codes and the windows they are valid in. A code cannot be renamed once it exists; a discount is always calculated by the same rule checkout uses, never re-implemented here."
+        description="Create discount coupon codes and set their active dates. A coupon code cannot be renamed after it is created."
         meta={
           coupons ? (
             <>
@@ -54,9 +54,9 @@ export default async function PromotionsPage() {
       <div className="page-body">
         {failure ? (
           <div className="sheet p-6" role="alert">
-            <p className="step-md font-medium text-ink-900">The coupons could not be read</p>
+            <p className="step-md font-medium text-ink-900">Could not load coupons</p>
             <p className="step-sm mt-1.5 text-ink-600">{failure}</p>
-            <p className="step-sm mt-3 text-ink-500">Nothing has been changed. Reload to retry.</p>
+            <p className="step-sm mt-3 text-ink-500">Nothing was changed. Refresh to try again.</p>
             <Link href="/" className="btn btn-secondary mt-5">
               Back to dashboard
             </Link>

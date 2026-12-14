@@ -56,7 +56,7 @@ export default async function DashboardPage({
     failure =
       error instanceof OpsApiError
         ? error.message
-        : 'The dashboard could not be loaded. This is unexpected.';
+        : 'Could not load the dashboard right now.';
   }
 
   if (metrics) {
@@ -72,17 +72,17 @@ export default async function DashboardPage({
       <>
         <PageHeader
           eyebrow="Overview"
-          title="Trading summary"
-          description="Live trading figures, read from the orders and returns in this environment."
+          title="Store overview"
+          description="Live sales, orders, and returns summary for your store."
         />
         <div className="page-body">
           <div className="joy-card p-6" role="alert">
             <p className="font-serif text-[1.375rem] text-ink-900">
-              The dashboard could not be read
+              Could not load the dashboard
             </p>
             <p className="step-sm mt-2 max-w-2xl text-ink-600">{failure}</p>
             <p className="step-sm mt-2 max-w-2xl text-ink-400">
-              Nothing has been changed. Reload once the API is answering.
+              Nothing was changed. Refresh the page in a moment to try again.
             </p>
             <Link href="/" className="btn btn-primary btn-sm mt-5">
               Retry
@@ -113,22 +113,22 @@ export default async function DashboardPage({
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
             <div className="min-w-0">
               <p className="label-cap mb-1.5">
-                {days}-day overview · Read {relativeTime(metrics.generatedAt)}
+                Last {days} days · Updated {relativeTime(metrics.generatedAt)}
               </p>
               <h1 className="step-lg max-w-[22ch] text-ink-900">
                 {attentionCount > 0 ? (
                   <>
-                    {attentionCount} {attentionCount === 1 ? 'order or return' : 'items'} awaiting{' '}
+                    {attentionCount} {attentionCount === 1 ? 'order or return' : 'items'} needing{' '}
                     <em className="italic text-rose-700">action</em>
                   </>
                 ) : hasOrders ? (
                   <>
-                    Live trading across{' '}
+                    Sales across{' '}
                     <em className="italic text-rose-700">{compact(metrics.totalOrders)}</em> orders
                   </>
                 ) : (
                   <>
-                    Storefront is <em className="italic text-rose-700">live</em> and ready
+                    Store is <em className="italic text-rose-700">live</em> and ready
                   </>
                 )}
               </h1>
@@ -202,8 +202,8 @@ export default async function DashboardPage({
               <p className="metric-lead mt-4 text-white">{rupees(metrics.totalRevenue)}</p>
               <p className="mt-2 text-[0.875rem] text-white/60">
                 {hasOrders
-                  ? `Peak day ${rupees(Math.max(...revenueSeries, 0))} · Quietest ${rupees(Math.min(...revenueSeries, 0))}`
-                  : 'No paid orders recorded in this window yet.'}
+                  ? `Highest day ${rupees(Math.max(...revenueSeries, 0))} · Lowest ${rupees(Math.min(...revenueSeries, 0))}`
+                  : 'No paid orders in this date range yet.'}
               </p>
             </div>
 
@@ -264,28 +264,28 @@ export default async function DashboardPage({
         {/* ---- Order Cadence & Fulfillment Status ----------------------- */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Panel
-            title="Daily order cadence"
-            description={`Daily volume across the last ${days} days.`}
+            title="Daily orders"
+            description={`Orders placed each day over the last ${days} days.`}
             className="lg:col-span-7"
           >
             <BarSeries
               data={orderSeries}
               height={116}
               labels={metrics.daily.map((day) => `${dateOnly(day.date)} — ${day.orders} orders`)}
-              emptyLabel="No orders were placed in this window."
+              emptyLabel="No orders were placed in this date range."
               barClassName="bg-rose-500"
             />
           </Panel>
 
           <Panel
-            title="Order status split"
-            description={`${compact(totalStatusOrders)} orders tracked in this window.`}
+            title="Orders by status"
+            description={`${compact(totalStatusOrders)} orders tracked in this date range.`}
             className="lg:col-span-5"
           >
             {totalStatusOrders === 0 ? (
               <EmptyState
                 title="No orders yet"
-                description="Statuses appear automatically as soon as the first order arrives."
+                description="Order counts by status will appear here once customers start ordering."
                 className="px-0 py-8"
               />
             ) : (
@@ -339,14 +339,14 @@ export default async function DashboardPage({
                 href="/insights/products"
                 className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-rose-600 hover:text-rose-700"
               >
-                Product insights <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Product views <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
               </Link>
             }
           >
             {metrics.topProducts.length === 0 ? (
               <EmptyState
-                title="Nothing sold in this window"
-                description="Designs appear here once a paid order includes them."
+                title="Nothing sold in this period"
+                description="Products appear here once a paid order includes them."
               />
             ) : (
               <div className="table-scroll">
@@ -398,7 +398,7 @@ export default async function DashboardPage({
           >
             {!recentCustomers || recentCustomers.items.length === 0 ? (
               <p className="step-sm text-ink-400">
-                No customer accounts yet. They appear as shoppers register.
+                No customer accounts yet. New accounts appear here when shoppers sign up.
               </p>
             ) : (
               <ul className="divide-y divide-border">
@@ -451,24 +451,24 @@ export default async function DashboardPage({
               No orders have been placed yet
             </p>
             <p className="step-sm mt-2 max-w-2xl text-ink-500">
-              Every figure on this page is computed from live records — nothing here is seeded or
-              sampled. To view the live store,{' '}
+              All numbers here come directly from real store orders and updates. To view your live
+              website,{' '}
               <a
                 href={adminEnv.NEXT_PUBLIC_SITE_URL}
                 className="link-underline font-medium text-ink-900"
                 target="_blank"
                 rel="noreferrer"
               >
-                open the storefront
+                open storefront
               </a>
               .
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Link href="/catalog/imports" className="btn btn-primary btn-sm">
-                Catalogue import
+                Import products
               </Link>
               <Link href="/catalog/products" className="btn btn-secondary btn-sm">
-                Browse products
+                View products
               </Link>
             </div>
           </div>
@@ -479,9 +479,9 @@ export default async function DashboardPage({
           <Status tone={attentionCount > 0 ? 'waiting' : 'active'}>
             {attentionCount > 0 ? 'Action needed' : 'All clear'}
           </Status>
-          <span>Read {relativeTime(metrics.generatedAt)}</span>
+          <span>Updated {relativeTime(metrics.generatedAt)}</span>
           <span aria-hidden="true">·</span>
-          <span>Window {days} days</span>
+          <span>Last {days} days</span>
           <span aria-hidden="true">·</span>
           <Status tone={orderStatusTone('processing')}>{hasOrders ? 'Orders live' : 'Ready'}</Status>
         </p>

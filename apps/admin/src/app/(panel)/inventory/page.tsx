@@ -91,9 +91,9 @@ export default async function InventoryPage({
   return (
     <>
       <PageHeader
-        eyebrow="Inventory · Stock"
+        eyebrow="Catalog · Stock"
         title="Stock"
-        description="Every SKU with its on-hand count. Stock is never typed over — each adjustment is a signed change with a reason, and the ledger beside it records who made it and when."
+        description="Current stock count for every size and colour. Update counts using + or − with a reason, and check the stock history beside it."
         meta={
           result ? (
             <>
@@ -194,8 +194,8 @@ export default async function InventoryPage({
                   }
                   description={
                     search || productCode || inStock
-                      ? 'Clear the filters to see every SKU in the catalogue.'
-                      : 'SKUs appear once the catalogue has been imported. Stock starts at zero, because a listing template is not a warehouse ledger.'
+                      ? 'Clear filters to see all items in stock.'
+                      : 'Items appear here after you add or import products. New items start at 0 until you add stock.'
                   }
                   action={
                     search || productCode || inStock ? (
@@ -204,7 +204,7 @@ export default async function InventoryPage({
                       </Link>
                     ) : (
                       <Link href="/catalog/imports" className="btn btn-primary">
-                        Catalogue import
+                        Import products
                       </Link>
                     )
                   }
@@ -284,14 +284,14 @@ export default async function InventoryPage({
         {/* ---- the ledger ------------------------------------------------ */}
         <div>
           <Panel
-            title="Movement ledger"
-            description="The most recent adjustments, newest first."
+            title="Stock history"
+            description="Recent stock changes, newest first."
             flush
           >
             {!movements || movements.items.length === 0 ? (
               <EmptyState
-                title="No movements recorded"
-                description="Every adjustment appends an entry here, with the reason, the actor and the resulting level."
+                title="No stock changes yet"
+                description="Every stock update appears here with the reason, staff member, and old/new count."
                 className="px-4 py-10"
               />
             ) : (
@@ -334,11 +334,10 @@ export default async function InventoryPage({
           </Panel>
 
           <div className="mt-4 border border-border bg-panel-50 p-4">
-            <p className="label-cap text-ink-400">Why a ledger</p>
+            <p className="label-cap text-ink-400">About stock history</p>
             <p className="step-sm mt-1.5 text-ink-600">
-              A stock level on its own cannot be explained. Every change here is recorded with its
-              reason, the operator who made it, and the level before and after — so a discrepancy is
-              always traceable to a moment, a person and a cause.
+              Every stock change is saved with the reason, staff member, and count before and after,
+              so you can always trace why a count changed.
             </p>
           </div>
         </div>

@@ -64,9 +64,9 @@ export default async function ReturnsPage({
   return (
     <>
       <PageHeader
-        eyebrow="Sell · Returns"
+        eyebrow="Sales · Returns"
         title="Returns & refunds"
-        description="Review each request, approve it, record the pair as received after inspection, then issue or reconcile the real provider refund. COD refunds require a manual support process."
+        description="Review customer return requests. Approve the return, mark the pair received after checking it, and issue the refund."
         meta={result ? <HeaderFact label="Requests" value={result.totalItems} /> : null}
       />
       <div className="page-body space-y-5">
@@ -106,7 +106,7 @@ export default async function ReturnsPage({
 
         {failure ? (
           <div className="sheet p-6" role="alert">
-            <h2 className="font-medium text-ink-900">The returns queue could not be read</h2>
+            <h2 className="font-medium text-ink-900">Could not load return requests</h2>
             <p className="step-sm mt-1 text-ink-600">{failure}</p>
           </div>
         ) : (

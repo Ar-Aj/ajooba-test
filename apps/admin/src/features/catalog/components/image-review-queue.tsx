@@ -296,17 +296,17 @@ export function ImageReviewQueueScreen() {
                     <Field label="Currently assigned to">
                       {item.assignedColour ?? 'Not in any gallery'}
                     </Field>
-                    <Field label="Why it was held back">
+                    <Field label="Why it needs review">
                       {item.reason
                         ? (REASON_TEXT[item.reason] ?? item.reason)
-                        : 'Assigned at import'}
+                        : 'Confirmed during import'}
                     </Field>
-                    <Field label="Design sells">
+                    <Field label="Available colours">
                       {item.availableColours.length > 0
                         ? item.availableColours.join(', ')
-                        : 'No colourways'}
+                        : 'No colours yet'}
                     </Field>
-                    <Field label="Checksum">{item.checksum ?? 'not recorded'}</Field>
+                    <Field label="File ID">{item.checksum ?? 'Not available'}</Field>
                     {item.reviewedBy ? (
                       <Field label="Last reviewed by">
                         {item.reviewedBy}
@@ -317,8 +317,7 @@ export function ImageReviewQueueScreen() {
 
                   {item.status === 'pending' && item.reason ? (
                     <p className="mt-2 text-xs text-amber-800">
-                      This image is quarantined and appears in no storefront gallery until a
-                      decision is recorded.
+                      This photo is hidden from customers until you confirm its colour.
                     </p>
                   ) : null}
 
@@ -389,7 +388,7 @@ export function ImageReviewQueueScreen() {
                         <ActionButton
                           busy={busy === item.id}
                           onClick={() => void decide('reject', item)}
-                          label="Reject — keep quarantined"
+                          label="Reject — keep hidden"
                           tone="danger"
                         />
                       </div>
@@ -428,7 +427,7 @@ export function ImageReviewQueueScreen() {
                           <ActionButton
                             busy={busy === item.id}
                             onClick={() => void decide('revert', item)}
-                            label="Return to quarantine"
+                            label="Hide photo again"
                             tone="danger"
                           />
                         </div>

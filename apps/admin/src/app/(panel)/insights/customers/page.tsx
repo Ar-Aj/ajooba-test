@@ -116,14 +116,14 @@ export default async function CustomerSpectrumPage({
     return (
       <>
         <PageHeader
-          eyebrow="Insights → Customer spectrum"
-          title="Customers"
-          description="Who touched what, ranked by intent rather than traffic."
+          eyebrow="Reports → Customer activity"
+          title="Customer activity"
+          description="What signed-in shoppers looked at and clicked, ranked by interest."
         />
         <div className="page-body">
           <div className="sheet p-6" role="alert">
             <p className="text-[1.0625rem] font-semibold text-ink-900">
-              The spectrum could not be read
+              Could not load customer activity
             </p>
             <p className="mt-1.5 max-w-2xl text-[1rem] text-ink-600">{failure}</p>
           </div>
@@ -138,16 +138,16 @@ export default async function CustomerSpectrumPage({
   return (
     <>
       <PageHeader
-        eyebrow="Insights → Customer spectrum"
-        title="Customers"
-        description="Signed-in people with recorded activity, each naming the design they pressed the most buttons on. Open one to see every design and every control they touched."
+        eyebrow="Reports → Customer activity"
+        title="Customer activity"
+        description="Signed-in customers and the footwear design they clicked most. Click any customer to view all products they explored."
         meta={
           <>
-            <HeaderFact label="Window" value={`${window_.days} days`} />
-            <HeaderFact label="Identified" value={count(customers)} tone="brand" />
-            <HeaderFact label="Configured" value={count(configured)} />
-            <HeaderFact label="Added" value={count(carters)} />
-            <HeaderFact label="Saved" value={count(wishlisted)} />
+            <HeaderFact label="Period" value={`${window_.days} days`} />
+            <HeaderFact label="Signed-in" value={count(customers)} tone="brand" />
+            <HeaderFact label="Picked size/colour" value={count(configured)} />
+            <HeaderFact label="Added to cart" value={count(carters)} />
+            <HeaderFact label="Wishlisted" value={count(wishlisted)} />
           </>
         }
         actions={
@@ -159,15 +159,15 @@ export default async function CustomerSpectrumPage({
         {empty ? (
           <div className="sheet">
             <EmptyState
-              title="No signed-in customer touched anything in this window"
-              description="This list only holds identified people, because an anonymous session has nobody to ring. Anonymous browsing still counts in full on the store-wide report and the product spectrum."
+              title="No signed-in customer activity in this period"
+              description="This list shows signed-in shoppers only. Guest browsing is still counted in Store activity and Product views."
               action={
                 <>
                   <Link href="/insights" className="btn btn-primary btn-sm">
-                    The whole shop
+                    Store activity
                   </Link>
                   <Link href="/insights/products" className="btn btn-secondary btn-sm">
-                    Product spectrum
+                    Product views
                   </Link>
                 </>
               }

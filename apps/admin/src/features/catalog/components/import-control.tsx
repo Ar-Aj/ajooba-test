@@ -99,7 +99,7 @@ export function ImportControl() {
       await reload();
       setNotice({
         kind: 'ok',
-        text: `Dry run complete against "${plan.targetDatabase}". Nothing was written.`,
+        text: `Preview ready for "${plan.targetDatabase}". Nothing has been saved yet.`,
       });
     } catch (error) {
       setNotice({ kind: 'error', text: messageOf(error, 'Dry run failed.') });
@@ -156,7 +156,7 @@ export function ImportControl() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="upload-heading">
         <h2 id="upload-heading" className="text-sm font-medium">
-          1 · Upload an extract for a dry run
+          1 · Upload product file to preview
         </h2>
 
         <div className="mt-3 rounded-lg border border-neutral-200 bg-white p-4">
@@ -197,12 +197,11 @@ export function ImportControl() {
             disabled={busy || payload.length === 0}
             className="mt-3 btn btn-primary btn-sm"
           >
-            {busy ? 'Working…' : 'Run dry run'}
+            {busy ? 'Working…' : 'Preview changes'}
           </button>
 
           <p className="mt-2 text-xs text-neutral-500">
-            A dry run writes nothing to the catalogue. It records a plan you can read, then approve
-            or discard.
+            Previewing does not change your store. You can check what will happen before saving.
           </p>
         </div>
       </section>
@@ -246,25 +245,24 @@ export function ImportControl() {
             </dl>
 
             <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
-              <Stat label="Quarantined" value={selected.counts.quarantine} />
+              <Stat label="Needs review" value={selected.counts.quarantine} />
               <Stat label="Rejected" value={selected.counts.reject} />
               <Stat label="Conflicts" value={selected.counts.conflicts} />
             </dl>
 
             <p className="mt-3 text-xs text-neutral-700">
-              Quarantined and rejected rows are never applied automatically. They stay out of the
-              catalogue for a human to resolve. Stock is never imported: every SKU the importer
-              writes starts at zero and unsellable.
+              Flagged and rejected rows are skipped automatically so you can check them manually.
+              Stock counts are never overwritten by an import — update stock from the Stock page.
             </p>
 
             <div className="mt-3 rounded border border-neutral-200 bg-neutral-50 p-2">
-              <p className="text-xs text-neutral-600">Payload checksum</p>
+              <p className="text-xs text-neutral-600">Confirmation code</p>
               <p className="mt-1 break-all font-mono text-xs">{selected.payloadChecksum}</p>
             </div>
 
             <label className="mt-3 block text-sm">
               <span className="block font-medium">
-                Paste the checksum to authorise{' '}
+                Paste the confirmation code above to save{' '}
                 <span className="font-normal text-neutral-600">(required)</span>
               </span>
               <input
@@ -295,7 +293,7 @@ export function ImportControl() {
           </div>
         ) : (
           <p className="mt-3 rounded-lg border border-dashed border-neutral-300 bg-white p-6 text-sm text-neutral-600">
-            Run a dry run first. Nothing can be applied without reading a report you have approved.
+            Upload and preview a file first before saving changes to your store.
           </p>
         )}
 

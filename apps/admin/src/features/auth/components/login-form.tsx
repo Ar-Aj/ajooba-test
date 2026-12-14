@@ -80,7 +80,7 @@ export function LoginForm() {
     <>
       <h2 className="font-serif text-[2rem] leading-[1.12] text-ink-900">Sign in</h2>
       <p className="mt-2 text-[0.9375rem] text-ink-500">
-        Enter your administrator credentials to continue.
+        Enter your admin email and password to sign in.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-5">

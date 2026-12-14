@@ -93,9 +93,9 @@ export default async function OrdersPage({
   return (
     <>
       <PageHeader
-        eyebrow="Commerce · Orders"
+        eyebrow="Sales · Orders"
         title="Orders"
-        description="Every order placed on the storefront, newest first. Opening one shows the frozen line items, the delivery address and the only status moves the API will accept."
+        description="All customer orders, newest first. Open any order to see items, delivery address, payment, and shipping details."
         meta={
           result ? (
             <>

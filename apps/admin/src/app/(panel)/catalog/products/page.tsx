@@ -22,9 +22,9 @@ export default function CatalogProductsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Catalogue · Products"
+        eyebrow="Catalog · Products"
         title="Products"
-        description="Designs are addressed by their code (A01), never by name. Editing a design updates it in place — it is never duplicated — and every change is written to the audit log."
+        description="Each product uses a unique design code (like A01). Updating a design edits it directly without creating duplicates."
         actions={
           <Link href="/catalog/imports" className="btn btn-secondary btn-sm">
             Bulk import

@@ -64,9 +64,9 @@ export default async function CustomersPage({
   return (
     <>
       <PageHeader
-        eyebrow="Commerce · Customers"
+        eyebrow="Sales · Customers"
         title="Customers"
-        description="Every customer account on the storefront. Search matches name, email and phone. This screen is read-only: an account's details can only be changed by its owner."
+        description="All registered customer accounts on your store. Search by name, email, or phone number (customers update their own details)."
         meta={
           result ? (
             <>
@@ -112,9 +112,9 @@ export default async function CustomersPage({
       <div className="page-body">
         {failure ? (
           <div className="sheet p-6" role="alert">
-            <p className="step-md font-medium text-ink-900">The customers could not be read</p>
+            <p className="step-md font-medium text-ink-900">Could not load customers</p>
             <p className="step-sm mt-1.5 text-ink-600">{failure}</p>
-            <p className="step-sm mt-3 text-ink-500">Nothing has been changed. Reload to retry.</p>
+            <p className="step-sm mt-3 text-ink-500">Nothing was changed. Refresh to try again.</p>
           </div>
         ) : (
           <Panel flush>
@@ -124,7 +124,7 @@ export default async function CustomersPage({
                 description={
                   search
                     ? 'Try a shorter term — the search matches part of a name, email or phone number.'
-                    : 'Accounts appear here when a shopper registers. A guest checkout does not create one.'
+                    : 'Customer accounts appear here after a shopper signs up. Guest checkouts do not create an account.'
                 }
                 action={
                   search ? (
