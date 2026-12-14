@@ -16,8 +16,8 @@ import { adminPath } from '@/lib/public-path';
  *
  * A single table, one row per order, filtered by a status rail above it. No cards,
  * no accordions, no expandable rows: an operator working through a morning's
- * orders is doing one thing â€” scanning a column of states for the ones that need
- * them â€” and anything that interrupts that column costs them time on every row.
+ * orders is doing one thing — scanning a column of states for the ones that need
+ * them — and anything that interrupts that column costs them time on every row.
  *
  * ## Filters are the URL
  *
@@ -79,7 +79,7 @@ export default async function OrdersPage({
   /*
    * The rail's counts come from the unfiltered list's totals, which the API
    * returns only for the current filter. Rather than eight extra requests, the
-   * rail shows the count only for the active filter â€” a count that is always
+   * rail shows the count only for the active filter — a count that is always
    * correct beats five counts that are one round-trip stale.
    */
   const href = (overrides: Record<string, string | number | undefined>) =>
@@ -124,7 +124,7 @@ export default async function OrdersPage({
             </label>
             <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
@@ -137,7 +137,7 @@ export default async function OrdersPage({
                 autoCorrect="off"
                 defaultValue={search ?? ''}
                 placeholder="Order number"
-                className="field w-full pl-9 sm:w-52"
+                className="field field-search w-full pl-10 sm:w-56"
               />
             </div>
             <button type="submit" className="btn btn-secondary btn-sm shrink-0">

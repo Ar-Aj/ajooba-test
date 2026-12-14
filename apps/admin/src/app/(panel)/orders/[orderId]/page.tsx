@@ -23,7 +23,7 @@ import { mediaUrl } from '@/lib/env';
  * ## Why this page exists at all
  *
  * The list answers "what needs me". This page answers "what exactly did they
- * buy, and where does it go" â€” the two questions a packing bench asks. The
+ * buy, and where does it go" — the two questions a packing bench asks. The
  * address is printed large and un-truncated because someone reads it off a screen
  * and writes it onto a parcel; it is not a detail to be hidden behind a toggle.
  *
@@ -33,7 +33,7 @@ import { mediaUrl } from '@/lib/env';
  * taken at checkout**: the item titles, the colour names, the unit prices, the
  * delivery address. A later catalogue rename or price change cannot rewrite it.
  * That is why the values here are read from the order and never joined back to
- * the live catalogue â€” joining would be the bug, not the improvement.
+ * the live catalogue — joining would be the bug, not the improvement.
  *
  * ## The status control
  *
@@ -78,7 +78,7 @@ export default async function OrderDetailPage({
     return (
       <>
         <PageHeader
-          eyebrow="Sell Â· Orders"
+          eyebrow="Sell · Orders"
           title="Order"
           description="One order, as it was placed."
         />
@@ -191,7 +191,7 @@ export default async function OrderDetailPage({
                         </span>
                       </td>
                       <td className="whitespace-nowrap text-ink-600">
-                        {item.colour} Â· UK {item.size}
+                        {item.colour} · UK {item.size}
                       </td>
                       <td className="text-right tabular-nums text-ink-700">
                         {rupees(item.unitPrice)}
@@ -211,7 +211,7 @@ export default async function OrderDetailPage({
               {order.discountAmount > 0 ? (
                 <Line
                   label={`Discount${order.couponCode ? ` (${order.couponCode})` : ''}`}
-                  value={`âˆ’ ${rupees(order.discountAmount)}`}
+                  value={`− ${rupees(order.discountAmount)}`}
                 />
               ) : null}
               <Line
@@ -319,7 +319,7 @@ export default async function OrderDetailPage({
                   </Status>
                 }
               />
-              <Fact label="Reference" value={order.paymentRef ?? 'â€”'} mono />
+              <Fact label="Reference" value={order.paymentRef ?? '—'} mono />
               <Fact label="Placed" value={dateTime(order.placedAt)} />
               {order.deliveredAt ? (
                 <Fact label="Delivered" value={dateTime(order.deliveredAt)} />

@@ -14,7 +14,7 @@ import { adminPath } from '@/lib/public-path';
  *
  * It does not edit a customer. There is no "change email" control and no password
  * reset issued from here, because both are account-takeover primitives and the
- * API exposes neither â€” a customer changes their own details, having proved who
+ * API exposes neither — a customer changes their own details, having proved who
  * they are. The panel lists, searches, and tells an operator whether an account
  * is active.
  *
@@ -71,7 +71,7 @@ export default async function CustomersPage({
           result ? (
             <>
               <HeaderFact label="Accounts" value={result.totalItems} />
-              {search ? <HeaderFact label="Search" value={`â€œ${search}â€`} /> : null}
+              {search ? <HeaderFact label="Search" value={`“${search}”`} /> : null}
             </>
           ) : null
         }
@@ -86,7 +86,7 @@ export default async function CustomersPage({
             </label>
             <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
@@ -99,7 +99,7 @@ export default async function CustomersPage({
                 autoCorrect="off"
                 defaultValue={search ?? ''}
                 placeholder="Name, email or phone"
-                className="field w-full pl-9 sm:w-56"
+                className="field field-search w-full pl-10 sm:w-60"
               />
             </div>
             <button type="submit" className="btn btn-secondary btn-sm shrink-0">
@@ -123,7 +123,7 @@ export default async function CustomersPage({
                 title={search ? 'No customers match that search' : 'No customer accounts yet'}
                 description={
                   search
-                    ? 'Try a shorter term â€” the search matches part of a name, email or phone number.'
+                    ? 'Try a shorter term — the search matches part of a name, email or phone number.'
                     : 'Accounts appear here when a shopper registers. A guest checkout does not create one.'
                 }
                 action={

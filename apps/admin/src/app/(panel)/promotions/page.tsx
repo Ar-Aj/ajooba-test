@@ -7,15 +7,15 @@ import Link from 'next/link';
 /**
  * Promotions.
  *
- * The board itself is a client component â€” it has to be, because pausing a coupon
- * and previewing a discount are interactive â€” but the **first paint is server
+ * The board itself is a client component — it has to be, because pausing a coupon
+ * and previewing a discount are interactive — but the **first paint is server
  * rendered**: the coupon list arrives in the HTML rather than after a spinner.
  *
  * ## The rule this screen protects
  *
  * A coupon's code is immutable. The API's update contract omits it, because a
- * code is a thing customers have already shared â€” in a story, in a WhatsApp
- * forward, on a printed card â€” and silently changing it breaks every one of those
+ * code is a thing customers have already shared — in a story, in a WhatsApp
+ * forward, on a printed card — and silently changing it breaks every one of those
  * at once, with no error for the customer. Editing here changes the value, the
  * window and the limits. To get a new code, create a new coupon.
  */
@@ -35,7 +35,7 @@ export default async function PromotionsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Sell Â· Promotions"
+        eyebrow="Sell · Promotions"
         title="Promotions"
         description="Discount codes and the windows they are valid in. A code cannot be renamed once it exists; a discount is always calculated by the same rule checkout uses, never re-implemented here."
         meta={

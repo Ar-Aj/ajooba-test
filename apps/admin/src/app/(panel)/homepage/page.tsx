@@ -8,7 +8,7 @@ import { apiUrl } from '@/lib/env';
  * Homepage merchandising.
  *
  * The editor starts from the **real saved configuration**, including the resolved
- * product cards, prices and images the API computed â€” not from an empty form. It
+ * product cards, prices and images the API computed — not from an empty form. It
  * is threaded the API's own concurrency `version`, which is echoed back on save
  * and rejected on a mismatch. Passing anything else (a timestamp, a zero) makes
  * every save fail with CONFLICT and the editor unusable, which is a mistake this
@@ -67,9 +67,9 @@ export default async function AdminHomepagePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Storefront Â· Homepage"
+        eyebrow="Storefront · Homepage"
         title="Homepage merchandising"
-        description="What the storefront's front page shows, in order. Every section reads live catalogue data â€” a hero that names a product which has since been retired renders an honest gap, never a placeholder."
+        description="What the storefront's front page shows, in order. Every section reads live catalogue data — a hero that names a product which has since been retired renders an honest gap, never a placeholder."
       />
 
       <div className="page-body">

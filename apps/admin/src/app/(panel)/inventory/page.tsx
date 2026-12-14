@@ -118,7 +118,7 @@ export default async function InventoryPage({
             </label>
             <div className="relative col-span-2 sm:col-span-1">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
@@ -131,7 +131,7 @@ export default async function InventoryPage({
                 autoCorrect="off"
                 defaultValue={search ?? ''}
                 placeholder="SKU"
-                className="field w-full pl-9 sm:w-40"
+                className="field field-search w-full pl-10 sm:w-44"
               />
             </div>
             <label htmlFor="stock-design" className="sr-only">

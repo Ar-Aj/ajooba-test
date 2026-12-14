@@ -7,7 +7,7 @@ import { ImageReviewQueueScreen } from '@/features/catalog/components/image-revi
  * An image whose colour cannot be verified from its filename is quarantined: it
  * appears in no storefront gallery, and the colour it names cannot be sold until
  * a photograph is confirmed. That is a deliberate refusal rather than a
- * best-guess â€” a shopper who buys "maroon" and receives "brown" is a return, a
+ * best-guess — a shopper who buys "maroon" and receives "brown" is a return, a
  * refund and a review, and all three cost more than a human confirming a
  * thumbnail.
  *
@@ -21,7 +21,7 @@ export default function CatalogImagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Catalogue Â· Image review"
+        eyebrow="Catalogue · Image review"
         title="Image review"
         description="Photographs whose colour could not be verified from the filename. Until one is confirmed, it appears in no gallery and its colour cannot be sold. Every decision requires a reason and is signed."
       />

@@ -9,7 +9,7 @@ import { CategoryManager } from '@/features/catalog/components/category-manager'
  * source is the point: a category invented here appears in all four without a
  * deployment, and a category renamed here is renamed everywhere at once.
  *
- * A category with products attached cannot be retired until they are moved â€”
+ * A category with products attached cannot be retired until they are moved —
  * which is why deleting one is a two-step operation and why the refusal is
  * explicit rather than silent.
  */
@@ -20,9 +20,9 @@ export default function CatalogCategoriesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Catalogue Â· Categories"
+        eyebrow="Catalogue · Categories"
         title="Categories"
-        description="The live taxonomy. This list is what the storefront's navigation, its filters and the homepage all read from â€” there is no second copy of it anywhere in the platform."
+        description="The live taxonomy. This list is what the storefront's navigation, its filters and the homepage all read from — there is no second copy of it anywhere in the platform."
       />
 
       <div className="page-body">

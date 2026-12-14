@@ -13,8 +13,8 @@ import { AUDIT_ACTIONS } from '@ajooba/contracts';
  * ## Why this screen exists
  *
  * Every consequential action in this panel writes an entry: a stock adjustment, a
- * refund, a status change, an import, a sign-in. This is where an operator â€” or
- * the owner, three weeks later â€” can answer "who changed this, and when, and
+ * refund, a status change, an import, a sign-in. This is where an operator — or
+ * the owner, three weeks later — can answer "who changed this, and when, and
  * why". Without it, the panel's other screens are a set of controls with no
  * memory, and a wrong number is unattributable.
  *
@@ -71,7 +71,7 @@ export default async function AuditPage({
   return (
     <>
       <PageHeader
-        eyebrow="Storefront Â· Audit trail"
+        eyebrow="Storefront · Audit trail"
         title="Audit trail"
         description="Every consequential action, with the operator who made it, the entity it touched and the moment it happened. Entries are append-only: nothing here can be edited or removed."
         meta={
@@ -179,7 +179,7 @@ export default async function AuditPage({
                         </span>
                         {entry.changes ? (
                           <span className="block truncate font-mono text-[0.75rem] text-ink-400">
-                            {Object.keys(entry.changes).join(' Â· ')}
+                            {Object.keys(entry.changes).join(' · ')}
                           </span>
                         ) : null}
                       </td>
